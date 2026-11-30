@@ -1,34 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Stock movements{% endblock %}
 {% block content %}
-<style>
-  .mv-filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 16px; margin: 0 0 20px; }
-  .mv-filters label { display: grid; gap: 6px; font-size: 14px; font-weight: 600; }
-  .mv-filters input, .mv-filters select { min-width: 190px; padding: 10px 12px; border: 1px solid #d5d9e0; border-radius: 8px; background: #fff; font: inherit; font-weight: 400; }
-  .mv-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; margin: 0 0 20px; }
-  .mv-stat { padding: 18px 20px; background: #fff; border: 1px solid #e6e8ec; border-radius: 14px; box-shadow: 0 1px 2px rgba(18,20,26,.05), 0 6px 18px rgba(18,20,26,.06); }
-  .mv-stat small { display: block; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: #667085; }
-  .mv-stat strong { display: block; margin: 6px 0 2px; font-size: 28px; font-variant-numeric: tabular-nums; }
-  .mv-stat span { font-size: 13px; color: #667085; }
-  .mv-card { background: #fff; border: 1px solid #e6e8ec; border-radius: 14px; box-shadow: 0 1px 2px rgba(18,20,26,.05), 0 6px 18px rgba(18,20,26,.06); overflow-x: auto; }
-  .mv-table { width: 100%; min-width: 1020px; table-layout: fixed; border-collapse: collapse; font-size: 14px; }
-  .mv-table th, .mv-table td { padding: 12px 14px; vertical-align: middle; }
-  .mv-table th { background: #f5f6f8; text-align: left; font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: #667085; white-space: nowrap; }
-  .mv-table td { border-top: 1px solid #e6e8ec; white-space: nowrap; }
-  .mv-table td:nth-child(3) { font-size: 13px; color: #3b4050; }
-  .mv-table .num { text-align: center; font-variant-numeric: tabular-nums; }
-  .mv-table .muted { color: #667085; }
-  .mv-product { white-space: normal; }
-  .mv-product small { display: block; margin-top: 2px; color: #667085; font-size: 12px; }
-  .mv-badge { display: inline-block; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; }
-  .mv-badge.in { background: #dcf3ea; color: #12805c; }
-  .mv-badge.out { background: #fde8e6; color: #c0362c; }
-  .pos { color: #12805c; font-weight: 600; }
-  .neg { color: #c0362c; font-weight: 600; }
-  .mv-empty { padding: 24px; text-align: center; color: #667085; }
-  .mv-foot { margin: 10px 4px 0; font-size: 13px; color: #667085; }
-</style>
-
 <div class="head">
   <h1>Inventory</h1>
   <div><a class="btn btn-quiet" href="{{ url_for('inventory.index') }}">Inventory</a></div>

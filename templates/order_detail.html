@@ -89,7 +89,7 @@
   </form>
   </div>
 {% endif %}
-{% if current_user.role == 'Admin' and sale.order_status in ['Completed', 'Partially_Refunded'] %}
+{% if current_user.role_code == 'AD' and sale.order_status in ['Completed', 'Partially_Refunded'] %}
   <p><a class="btn btn-quiet" href="{{ url_for('refunds.sale', {sale_id: sale.sale_id}) }}">Refund items from this order</a></p>
 {% endif %}
 

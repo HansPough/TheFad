@@ -20,7 +20,7 @@ import * as data from './data.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-const DEMO_PASSWORD_HINT = 'Demo accounts: dev_admin (Admin@1234) or dev_cashier (Cashier@1234). Any password works here.';
+const DEMO_PASSWORD_HINT = 'Demo accounts: dev_admin (Admin@1234, Manager) or dev_cashier (Cashier@1234). Any password works here.';
 
 const fullName = (person) => `${person.first_name || ''} ${person.last_name || ''}`.trim() || person.username;
 const personById = (id) => data.state.staff.find((person) => person.user_id === Number(id)) || null;
@@ -75,7 +75,7 @@ function adminOnly(req, res, next) {
     return renderPage(req, res, 'error.html', {
       code: 403,
       heading: 'You do not have access to this page',
-      message: 'This page is for admins. Ask an admin if you need it.',
+      message: 'This page is for managers. Ask a manager if you need access.',
     }, 403);
   });
 }
@@ -292,9 +292,23 @@ function register(router) {
     return res.redirect('/login');
   });
 
-  router.get('/account', 'auth.account', adminOnly, (req, res) => renderPage(req, res, 'account.html', {}));
+  router.get('/account', 'auth.account', adminOnly, (req, res) => renderPage(req, res, 'account.html', { profile: currentPerson(req) }));
 
   router.post('/account', 'auth.account', adminOnly, (req, res) => {
+    if (String(req.body.action || '') === 'update_name') {
+      const person = currentPerson(req);
+      const first = String(req.body.first_name || '').trim();
+      const last = String(req.body.last_name || '').trim();
+      if (!person || !first || !last || first.length > 50 || last.length > 50) {
+        flash(req, 'error', 'Enter a first and last name (up to 50 characters each).');
+        return res.redirect('/account');
+      }
+      person.first_name = first;
+      person.last_name = last;
+      req.session.display_name = fullName(person);
+      flash(req, 'success', 'Manager profile name updated (preview only — nothing is stored).');
+      return res.redirect('/account');
+    }
     flash(req, 'success', 'Approval PIN saved (preview only — nothing is stored).');
     return res.redirect('/account');
   });
@@ -1125,7 +1139,7 @@ function register(router) {
     const wanted = String(req.params.type).toUpperCase() === 'CA' ? 'CA' : 'AD';
     const person = data.state.staff.find((row) => row.user_type === wanted && row.is_active !== false);
     if (person) startSession(req, person);
-    flash(req, 'info', `Previewing as ${person ? fullName(person) : 'admin'} (${wanted === 'AD' ? 'Admin' : 'Cashier'}).`);
+    flash(req, 'info', `Previewing as ${person ? fullName(person) : 'manager'} (${wanted === 'AD' ? 'Manager' : 'Cashier'}).`);
     return res.redirect('/dashboard');
   });
 

@@ -82,7 +82,7 @@ export function roleRequired(...roles) {
       return renderPage(req, res, 'error.html', {
         code: 403,
         heading: 'You do not have access to this page',
-        message: 'This page is for admins. Ask an admin if you need it.',
+        message: 'This page is for managers. Ask a manager if you need access.',
       }, 403);
     }
     return next();
@@ -153,20 +153,49 @@ export default function register(router) {
     if (req.session.user_type !== 'AD') {
       return renderPage(req, res, 'error.html', {
         code: 403, heading: 'You do not have access to this page',
-        message: 'This page is for admins. Ask an admin if you need it.',
+        message: 'This page is for managers. Ask a manager if you need access.',
       }, 403);
     }
-    return renderPage(req, res, 'account.html', {});
+    return db.callFunctionOne('fn_get_staff', req.session.user_id).then((profile) => {
+      if (!profile) return renderPage(req, res, 'unavailable.html', {}, 503);
+      return renderPage(req, res, 'account.html', { profile });
+    }).catch((error) => {
+      console.warn('Account profile could not be loaded:', error.message);
+      return renderPage(req, res, 'unavailable.html', {}, 503);
+    });
   });
 
   router.post('/account', 'auth.account', loginRequired, async (req, res) => {
     if (req.session.user_type !== 'AD') {
       return renderPage(req, res, 'error.html', {
         code: 403, heading: 'You do not have access to this page',
-        message: 'This page is for admins. Ask an admin if you need it.',
+        message: 'This page is for managers. Ask a manager if you need access.',
       }, 403);
     }
+    let profile = null;
     try {
+      profile = await db.callFunctionOne('fn_get_staff', req.session.user_id);
+      if (!profile) throw new Error('Your account could not be found. Sign in again.');
+
+      if (String(req.body.action || '') === 'update_name') {
+        const firstName = String(req.body.first_name || '').trim();
+        const lastName = String(req.body.last_name || '').trim();
+        const password = String(req.body.current_password || '');
+        if (!firstName || !lastName || firstName.length > 50 || lastName.length > 50) {
+          throw new Error('Enter a first and last name (up to 50 characters each).');
+        }
+        const verified = await db.callFunctionOne('fn_login_user', profile.username, password);
+        if (!verified || verified.user_type !== 'AD') throw new Error('Verify your current manager password.');
+        await db.callProcedure(
+          'sp_update_staff', profile.user_id, firstName, lastName, profile.user_type,
+          profile.email, profile.station, profile.hired_on,
+        );
+        req.session.display_name = `${firstName} ${lastName}`.trim();
+        flash(req, 'success', 'Manager profile name updated.');
+        return res.redirect('/account');
+      }
+
+      if (String(req.body.action || 'save_pin') !== 'save_pin') throw new Error('Choose an account action and try again.');
       const pin = String(req.body.new_pin || '');
       if (pin !== String(req.body.confirm_pin || '')) throw new Error('The PINs do not match.');
       await db.callProcedure('sp_set_management_pin', req.session.user_id, String(req.body.password || ''), pin);
@@ -174,7 +203,7 @@ export default function register(router) {
       return res.redirect('/account');
     } catch (error) {
       flash(req, 'error', error.message);
-      return renderPage(req, res, 'account.html', {}, 400);
+      return renderPage(req, res, 'account.html', { profile }, 400);
     }
   });
 }

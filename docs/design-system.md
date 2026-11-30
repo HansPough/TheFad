@@ -181,13 +181,15 @@ Two views, switched by a text link.
   same per-variant status and Deactivate control.
 
 ### Staff
-| # | Name | User ID | Username | Role | Station | Since | Status | Actions |
+| # | Name | User ID | Username | Role (Manager/Cashier) | Station | Since | Status | Actions |
 - Actions: `Edit` + red `Deactivate` / quiet `Reactivate`, both through the modal.
 - Add/Edit: the two-column form in §3.
 
 ### Account & security
-560 px card: "Admin approval PIN", one short line, Current password (full width), New PIN + Confirm PIN
-side by side, Save PIN.
+560 px cards: "Manager profile name" with First name + Last name and Current password, Save name; then
+"Manager approval PIN" with one short line, Current password (full width), New PIN + Confirm PIN side
+by side, Save PIN. The name form updates the signed-in manager's display name without changing the
+underlying `AD` authorization code or username.
 
 ### Refunds
 Order lookup toolbar, then three summary cards (Gross sales · Refunded · Net sales), a per-method table
@@ -267,13 +269,13 @@ Until a shift is running only Attendance opens; other pages redirect back and th
 alone. Prototype mode bypasses this gate.
 
 ### Sidebar map
-| Cashier | Admin |
+| Cashier | Manager |
 |---|---|
 | Overview: Dashboard | Overview: Dashboard |
 | Sell: New sale, Orders | Sell: New sale, Orders |
 | Stock: Inventory, Promos (read-only) | Stock: Inventory, Products, Promos |
 | Team: Attendance | Team: Attendance, Staff |
-| — | Admin: Refunds, Audit log |
+| — | Manager: Refunds, Audit log |
 
 ### Screen connections
 | From | To | Trigger |
@@ -397,7 +399,7 @@ Show details for 150: `Current stock  11 → 10` · `Audit event #150 · recorde
 - **Empty states:** "No promos yet. Create one, for example 20% off a product for a week." · "No products match." ·
   "No refunds in this period." · "No changes match these filters." · "The cart is empty. Add products from the list."
 - **Flash:** "Sale saved." · "Cart cleared." · "Promo ended. Prices are back to normal." ·
-  "A valid admin approval PIN is required. Set your PIN in Account & security." · "You have been signed out."
+  "A valid manager approval PIN is required. Set your PIN in Account & security." · "You have been signed out."
 - **Modal copy:** "End “Weekend Deal” now? Prices go back to normal immediately." ·
   "Delete “Weekend Deal”? This cannot be undone…" · "Deactivate Juan Dela Cruz? They cannot sign in until reactivated."
 - **Receipt footer:** "Thank you for shopping with The Fad. Questions or sizing help? Message us on Facebook."

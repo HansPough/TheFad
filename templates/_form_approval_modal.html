@@ -1,11 +1,11 @@
 <dialog class="modal" id="form-approval-modal" aria-labelledby="form-approval-title" aria-describedby="form-approval-message">
   <form class="modal-body" id="form-approval">
     <span class="eyebrow">Authorization</span>
-    <h2 class="modal-title" id="form-approval-title">Admin approval</h2>
+    <h2 class="modal-title" id="form-approval-title">Manager approval</h2>
     <p class="modal-copy" id="form-approval-message"></p>
-    {% if current_user.role != 'Admin' %}
+    {% if current_user.role_code != 'AD' %}
     <div class="field modal-field">
-      <label for="form-approval-username">Approving admin</label>
+      <label for="form-approval-username">Approving manager</label>
       <input id="form-approval-username" name="approval_username" type="text" autocomplete="off" required>
     </div>
     {% endif %}

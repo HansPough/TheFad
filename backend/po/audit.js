@@ -31,6 +31,14 @@ const ENTITIES = [
 const ENTITY_LABELS = Object.fromEntries(ENTITIES);
 const ACTION_WORDS = { INSERT: 'Created', UPDATE: 'Updated', DELETE: 'Deleted', SET_PIN: 'Set PIN' };
 const ACTIONS = Object.keys(ACTION_WORDS);
+const PRIVATE_OR_INTERNAL_FIELD = /(password|passwd|pin|secret|token|image|photo|_id$|^id$)/i;
+const FIELD_LABELS = {
+  first_name: 'First name', last_name: 'Last name', user_type: 'Role', is_active: 'Status',
+  unit_price: 'Price', selling_price: 'Price', current_stock: 'Current stock', quantity: 'Quantity',
+  stock: 'Stock', email: 'Email', station: 'Station', hired_on: 'Start date', discount_rate: 'Discount',
+  order_status: 'Order status', payment_method: 'Payment method', category_name: 'Category',
+  product_name: 'Product', discount_name: 'Promo', reason: 'Reason',
+};
 
 function readDate(value, label) {
   const text = String(value ?? '').trim();
@@ -63,17 +71,33 @@ function showValue(value) {
   return String(value);
 }
 
-function changesFor(before, after) {
-  if (!before || !after) return [];
-  const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])];
+function fieldLabel(key) {
+  return FIELD_LABELS[key] || key.replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function auditValue(key, value) {
+  if (key === 'user_type') return ({ AD: 'Manager', CA: 'Cashier' })[value] || showValue(value);
+  if (key === 'is_active') return value ? 'Active' : 'Inactive';
+  return showValue(value);
+}
+
+export function changesFor(before, after, action) {
+  const leftData = before || {};
+  const rightData = after || {};
+  const keys = [...new Set([...Object.keys(leftData), ...Object.keys(rightData)])]
+    .filter((key) => !PRIVATE_OR_INTERNAL_FIELD.test(key));
   const changes = [];
   for (const key of keys) {
-    const left = before[key];
-    const right = after[key];
-    if (JSON.stringify(left) === JSON.stringify(right)) continue;
-    changes.push({ field: key.replaceAll('_', ' '), before: showValue(left), after: showValue(right) });
+    const left = leftData[key];
+    const right = rightData[key];
+    if (action === 'UPDATE' && JSON.stringify(left) === JSON.stringify(right)) continue;
+    changes.push({
+      field: fieldLabel(key),
+      before: action === 'INSERT' ? '\u2014' : auditValue(key, left),
+      after: action === 'DELETE' ? '\u2014' : auditValue(key, right),
+    });
   }
-  return changes;
+  return changes.slice(0, 12);
 }
 
 function subjectFor(entry) {
@@ -88,6 +112,17 @@ function subjectFor(entry) {
   if (after.product_id) return `Product #${after.product_id}`;
   if (after.user_id) return `User #${after.user_id}`;
   return '';
+}
+
+export function detailSentence(action, entity, changes) {
+  const verb = ACTION_WORDS[action] || 'Changed';
+  const object = (ENTITY_LABELS[entity] || String(entity || 'record')).toLowerCase();
+  const summary = changes.slice(0, 2).map((change) => {
+    if (change.before === '\u2014') return `${change.field}: ${change.after}`;
+    if (change.after === '\u2014') return `${change.field}: ${change.before}`;
+    return `${change.field}: ${change.before} \u2192 ${change.after}`;
+  });
+  return `${verb} ${object}${summary.length ? ` \u00b7 ${summary.join(' \u00b7 ')}` : ''}`;
 }
 
 export default function register(router) {
@@ -113,6 +148,7 @@ export default function register(router) {
       const person = people.get(row.actor);
       const fullName = person ? `${person.first_name || ''} ${person.last_name || ''}`.trim() : '';
       const role = row.actor_role || (person ? person.user_type : '');
+      const changes = changesFor(row.before_data, row.after_data, row.action);
       return {
         audit_id: row.audit_id,
         time: row.occurred_at,
@@ -122,8 +158,8 @@ export default function register(router) {
         role: role ? (ROLE_LABELS[role] || role) : 'System',
         approved_by: row.approved_by,
         subject: subjectFor(row),
-        details: `${ACTION_WORDS[row.action] || row.action} ${(ENTITY_LABELS[row.entity] || row.entity).toLowerCase()}`,
-        changes: changesFor(row.before_data, row.after_data),
+        details: detailSentence(row.action, row.entity, changes),
+        changes,
         security_only: ['users', 'management_pin'].includes(row.entity),
       };
     });

@@ -3,32 +3,11 @@ import { flash } from '../../flash.js';
 import { renderPage } from '../../render.js';
 import { loginRequired } from '../shared/auth.js';
 import { toInt } from '../../utils.js';
+import { cartLines, readCartDelta, readPositiveInteger } from './cart.js';
 
 function getCart(req) {
   if (!req.session.cart) req.session.cart = {};
   return req.session.cart;
-}
-
-// We must format the cart exactly how pos.html expects it:
-// l.product.display_name, l.product.current_price, l.qty, l.line_total
-function cartLines(products, cart) {
-  const byId = new Map();
-  for (const p of products) byId.set(String(p.product_id), p);
-  
-  return Object.entries(cart).map(([pid, qty]) => {
-    const p = byId.get(pid) || { 
-        product_id: pid, 
-        display_name: `Product #${pid}`, 
-        current_price: 0, 
-        current_stock: 0 
-    };
-    return {
-      product: p,
-      qty: qty,
-      line_total: Number(p.current_price ?? 0) * qty,
-      short: qty > Number(p.current_stock ?? 0)
-    };
-  });
 }
 
 async function loadProducts(q, categoryId) {
@@ -46,20 +25,35 @@ function sortByStock(products) {
 export default function register(router) {
     router.get('/pos', 'pos.index', loginRequired, async (req, res) => {
     const q = String(req.query.q || '').trim();
-    const categoryId = req.query.category ? toInt(req.query.category, null) : null;
+    let categoryId = null;
+    if (req.query.category) {
+      try {
+        categoryId = toInt(req.query.category, 'Category');
+        if (categoryId < 1) throw new Error('Choose a valid category.');
+      } catch (error) {
+        categoryId = null;
+        flash(req, 'error', error.message);
+      }
+    }
     
     let products = [];
     let categories = [];
+    let productsLoaded = false;
     try {
       products = await loadProducts(q, categoryId);
-      // Fetch the categories from the database!
       categories = await db.callFunction('fn_list_categories');
+      productsLoaded = true;
     } catch (error) {
       flash(req, 'error', error.message);
     }
     
     const cart = getCart(req);
-    const lines = cartLines(products, cart);
+    const formatted = productsLoaded ? cartLines(products, cart) : { lines: [], cleanCart: cart, removed: 0 };
+    if (formatted.removed) {
+      req.session.cart = formatted.cleanCart;
+      flash(req, 'info', 'Unavailable or invalid cart items were removed. Please check your cart.');
+    }
+    const lines = formatted.lines;
     const total = lines.reduce((s, l) => s + l.line_total, 0);
 
     return renderPage(req, res, 'pos.html', {
@@ -73,8 +67,15 @@ export default function register(router) {
   });
 
   router.post('/pos/cart/add', 'pos.add', loginRequired, async (req, res) => {
-    const productId = toInt(req.body.product_id, null);
-    const qty = toInt(req.body.quantity, 1);
+    let productId;
+    let qty;
+    try {
+      productId = readPositiveInteger(req.body.product_id, 'Product');
+      qty = readPositiveInteger(req.body.quantity || '1', 'Quantity');
+    } catch (error) {
+      flash(req, 'error', error.message);
+      return res.redirect('/pos');
+    }
     
     if (!productId || qty < 1) {
       flash(req, 'error', 'Enter a valid product and quantity.');
@@ -97,14 +98,15 @@ export default function register(router) {
     
     // fixed: database column is current_stock
     const stock = Number(product.current_stock ?? 0);
-    if (stock <= 0) {
+    if (!Number.isFinite(stock) || stock <= 0) {
       flash(req, 'error', `${product.display_name || product.product_name} is out of stock.`);
       return res.redirect('/pos');
     }
     
     const cart = getCart(req);
     const key = String(productId);
-    const wanted = (cart[key] || 0) + qty;
+    const currentQty = Number.isSafeInteger(Number(cart[key])) && Number(cart[key]) > 0 ? Number(cart[key]) : 0;
+    const wanted = currentQty + qty;
     cart[key] = Math.min(wanted, stock);
     
     if (cart[key] < wanted) {
@@ -117,30 +119,32 @@ export default function register(router) {
 
       // DB: fn_list_products — keep the cart quantity within stock
   router.post('/pos/cart/update', 'pos.update', loginRequired, async (req, res) => {
-    const productId = Number(req.body.product_id);
-    const qtyStr = req.body.quantity;
-    const deltaStr = req.body.delta;
-
-    if (!productId || isNaN(productId)) {
+    let productId;
+    try {
+      productId = readPositiveInteger(req.body.product_id, 'Product');
+    } catch (error) {
       flash(req, 'error', 'Invalid product.');
       return res.redirect('/pos');
     }
 
     const cart = getCart(req);
     const key = String(productId);
-
-    let newQty = 0;
-    // Check if the user clicked the + or - button (which sends 'delta')
-    if (deltaStr !== undefined) {
-      newQty = (cart[key] || 0) + Number(deltaStr);
-    } 
-    // Otherwise, check if they clicked the 'x' button (which sends 'quantity' = 0)
-    else if (qtyStr !== undefined) {
-      newQty = Number(qtyStr);
+    let newQty;
+    try {
+      if (req.body.delta !== undefined) {
+        const currentQty = Number.isSafeInteger(Number(cart[key])) && Number(cart[key]) > 0 ? Number(cart[key]) : 0;
+        newQty = currentQty + readCartDelta(req.body.delta);
+      } else if (req.body.quantity !== undefined) {
+        newQty = readPositiveInteger(req.body.quantity, 'Quantity', { allowZero: true });
+      } else {
+        throw new Error('Choose a quantity change and try again.');
+      }
+    } catch (error) {
+      flash(req, 'error', error.message);
+      return res.redirect('/pos');
     }
 
-    // If quantity drops to 0 or below, remove item
-    if (isNaN(newQty) || newQty <= 0) {
+    if (newQty <= 0) {
       delete cart[key];
       flash(req, 'success', 'Item removed from cart.');
       return res.redirect('/pos');
@@ -156,11 +160,17 @@ export default function register(router) {
 
     const product = products.find((p) => Number(p.product_id) === productId);
     if (!product) {
-      flash(req, 'error', `Product #${productId} not found.`);
+      delete cart[key];
+      flash(req, 'error', 'That product is no longer available and was removed from your cart.');
       return res.redirect('/pos');
     }
 
     const stock = Number(product.current_stock || 0);
+    if (!Number.isFinite(stock) || stock <= 0) {
+      delete cart[key];
+      flash(req, 'error', `${product.display_name || product.product_name} is out of stock and was removed from your cart.`);
+      return res.redirect('/pos');
+    }
     cart[key] = Math.min(newQty, stock);
 
     if (cart[key] < newQty) {
@@ -177,10 +187,18 @@ export default function register(router) {
 
   router.post('/pos/checkout', 'pos.checkout', loginRequired, async (req, res) => {
     const cart = getCart(req);
-    const items = Object.entries(cart).map(([pid, quantity]) => ({
-      product_id: Number(pid),
-      quantity,
-    }));
+    const items = Object.entries(cart).flatMap(([pid, rawQuantity]) => {
+      const productId = Number(pid);
+      const quantity = Number(rawQuantity);
+      return Number.isSafeInteger(productId) && productId > 0 && Number.isSafeInteger(quantity) && quantity > 0
+        ? [{ product_id: productId, quantity }]
+        : [];
+    });
+    if (items.length !== Object.keys(cart).length) {
+      req.session.cart = Object.fromEntries(items.map((item) => [String(item.product_id), item.quantity]));
+      flash(req, 'error', 'The cart contained an invalid item. Please review the cart before checkout.');
+      return res.redirect('/pos');
+    }
     if (!items.length) {
       flash(req, 'error', 'The cart is empty. Add products from the list.');
       return res.redirect('/pos');

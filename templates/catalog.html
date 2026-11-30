@@ -3,25 +3,10 @@
 {% from "_macros.html" import thumb, swatch, price, stock_line %}
 {% block title %}Shop{% endblock %}
 {% block content %}
-<style>
-  /* Products sit in the middle under the category pills; a short last row stays centered too. */
-  @media (min-width: 801px) {
-    .shop-results .cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.75rem 1.5rem; }
-    .shop-results .cards .card { flex: 0 0 260px; }
-  }
-  .section-head { display: flex; flex-direction: column; align-items: center; gap: .15rem; margin: 2.5rem 0 1.25rem; text-align: center; }
-  .shop-results .section-head .section-title { margin: 0; text-align: center; }
-  .section-head .quiet-link { font-size: .85rem; }
-  /* Cards: raised white tiles instead of flat images. */
-  .card { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); overflow: hidden; transition: transform .2s ease, box-shadow .2s ease; }
-  .card:hover { transform: translateY(-4px); box-shadow: 0 2px 4px rgba(18,20,26,.06), 0 16px 32px rgba(18,20,26,.13); }
-  .card .card-img { border-radius: 0; }
-  .card-body { padding: .85rem 1rem 1rem; }
-  .card.is-out .card-img .thumb { opacity: .5; }
-</style>
 <section class="hero">
   <h1>Fashion You Always Deserve</h1>
   <p class="muted">Search by name, color or size. To order, message our <a href="{{ store.facebook }}" target="_blank" rel="noopener">official Facebook page</a>.</p>
+  <p class="muted small">Illustrative stock photos only; actual items may differ. People shown do not endorse The Fad.</p>
 </section>
 
 <div class="shop-layout">

@@ -21,7 +21,7 @@ export async function approvalGuard(req, res, next) {
   if (blueprint !== 'inventory' && req.session.user_type !== 'AD') {
     return renderPage(req, res, 'error.html', {
       code: 403, heading: 'You do not have access to this page',
-      message: 'This page is for admins. Ask an admin if you need it.',
+      message: 'This page is for managers. Ask a manager if you need access.',
     }, 403);
   }
   const username = req.session.user_type === 'AD'
@@ -34,9 +34,9 @@ export async function approvalGuard(req, res, next) {
     return renderPage(req, res, 'unavailable.html', {}, 503);
   }
   if (!verified || !verified.verified) {
-    flash(req, 'error', 'A valid admin approval PIN is required. Set your PIN in Account & security.');
+    flash(req, 'error', 'A valid manager approval PIN is required. Set your PIN in Account & security.');
     return renderPage(req, res, 'error.html', {
-      code: 403, heading: 'Admin approval required',
+      code: 403, heading: 'Manager approval required',
       message: 'Return to the form and enter a valid approval PIN. Your change was not saved.',
     }, 403);
   }

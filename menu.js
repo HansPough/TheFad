@@ -1,6 +1,7 @@
 /** One place that decides what each role sees in the staff menu, grouped into sections. */
 
-export const ROLE_LABELS = { CA: 'Cashier', AD: 'Admin' };
+// `AD` remains the authorization code; Manager is the staff-facing role name.
+export const ROLE_LABELS = { CA: 'Cashier', AD: 'Manager' };
 
 // [section, label, endpoint, roles, short description]
 export const MENU = [
@@ -11,10 +12,10 @@ export const MENU = [
   ['Stock', 'Products', 'admin_products.index', ['AD'], 'Products, colors, sizes and photos.'],
   ['Stock', 'Promos', 'promos.index', ['CA'], 'See which promos are running.'],
   ['Stock', 'Promos', 'admin_promos.index', ['AD'], 'Create, edit and end promos.'],
-  ['Team', 'Attendance', 'attendance.index', ['CA', 'AD'], 'Clock in and out; admins manage schedule and overtime.'],
+  ['Team', 'Attendance', 'attendance.index', ['CA', 'AD'], 'Clock in and out; managers manage schedule and overtime.'],
   ['Team', 'Staff', 'admin_staff.index', ['AD'], 'Staff accounts and roles.'],
-  ['Admin', 'Refunds', 'refunds.index', ['AD'], 'Process refunds and see the refund report.'],
-  ['Admin', 'Audit log', 'audit.index', ['AD'], 'Who changed what, and when.'],
+  ['Manager', 'Refunds', 'refunds.index', ['AD'], 'Process refunds and see the refund report.'],
+  ['Manager', 'Audit log', 'audit.index', ['AD'], 'Who changed what, and when.'],
 ];
 
 export function itemsFor(userType) {

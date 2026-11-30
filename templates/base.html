@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="{{ url_for('static', {filename: 'style.css'}) }}?v=20261124">
 </head>
 {% set staff_layout = current_user and not public_page %}
-<body data-role="{{ current_user.role if current_user else '' }}" class="{{ 'staff' if staff_layout else 'public' }}">
+<body data-role="{{ current_user.role_code if current_user else '' }}" class="{{ 'staff' if staff_layout else 'public' }}">
 {% if staff_layout %}
 <div class="shell">
   <aside class="side">
@@ -33,7 +33,7 @@
     <div class="who">
       <div class="who-name">{{ current_user.name }}</div>
       <div class="who-role">{{ current_user.role }}</div>
-      {% if current_user.role == 'Admin' %}
+      {% if current_user.role_code == 'AD' %}
       <a class="btn btn-sm btn-light account-link" href="{{ url_for('auth.account') }}">Account &amp; security</a>
       {% endif %}
       <div class="who-actions">

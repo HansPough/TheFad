@@ -15,6 +15,7 @@ export function renderPage(req, res, view, locals = {}, status = 200) {
       first_name: name.split(/\s+/)[0],
       username: req.session.username,
       role: menu.ROLE_LABELS[userType] || userType,
+      role_code: userType,
     };
   }
 

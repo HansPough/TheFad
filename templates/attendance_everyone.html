@@ -34,9 +34,10 @@
 
 {% if rows %}
 <div class="table-wrap"><table class="table">
-  <thead><tr><th>Work date</th><th>Name</th><th>Type</th><th>In</th><th>Out</th><th class="num">Hours</th><th>Status</th><th>Note</th><th>Actions</th></tr></thead>
+  <thead><tr><th class="num">Shift ID</th><th>Work date</th><th>Name</th><th>Type</th><th>In</th><th>Out</th><th class="num">Hours</th><th>Status</th><th>Note</th><th>Actions</th></tr></thead>
   <tbody>{% for r in rows %}
     <tr class="{{ 'absent' if r.status == 'Absent' else '' }}">
+      <td class="num">{{ r.dtr_id if r.dtr_id else '\u2014' }}</td>
       <td class="date-cell">{{ r.work_day.strftime('%a, %b %d, %Y') }}</td>
       <td class="name-cell">{{ r.full_name }}</td>
       <td>{% if r.shift_type == 'Overtime' %}<span class="badge ot">Overtime</span>{% else %}Regular{% endif %}</td>

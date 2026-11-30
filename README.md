@@ -1,22 +1,19 @@
-# The Fad — group starter
+# The Fad — group project
 
-This is the blank version of the app for the group project.
-
-**Kept for you:** the HTML templates (`templates/`), CSS and browser scripts (`static/`), and the whole
-database (`sql/`) including every stored function and procedure.
-
-**Left blank for the team:** the backend route handlers under `backend/`. Every screen route exists and
-answers with a "Backend not built yet" page that names its owner, the database routines to call and the
-template to render. Replace the stub with a real handler.
-
-The app shell, sign-in, CSRF protection, approval-PIN guard and database layer are already working.
+The project includes the Express app shell, Nunjucks screens, shared styles, backend route modules,
+PostgreSQL routines, and a memory-only UI preview. The preview is useful for checking screen flows;
+it does not validate real database writes. The application itself depends on a correctly prepared
+PostgreSQL database and working staff accounts.
 
 ---
 
 ## 1. Set up the database (once)
 
-1. Restore your backup into a database named `THEFAD`.
-2. Run `sql/setup_all.sql`, then `sql/check_setup.sql` (every row should say `OK`).
+Use an isolated local database, not production. **This checkout does not contain the setup/check
+scripts referenced in older instructions (`sql/setup_all.sql` and `sql/check_setup.sql`).** The SQL
+directory currently contains a base setup and separately maintained routine files; agree on and
+review their install order with the group before applying them. Do not run seed or setup SQL against
+a database with data you need to keep.
 
 ## 2. Run the starter
 
@@ -27,17 +24,24 @@ npm install
 npm start
 ```
 
-Open <http://127.0.0.1:5000>. Sign in with `dev_admin / Admin@1234` (admin) or
-`dev_cashier / Cashier@1234` (cashier).
+Open <http://127.0.0.1:5000>. The sample sign-in credentials are `dev_admin / Admin@1234` and
+`dev_cashier / Cashier@1234`, but they work only when the matching accounts exist in the database.
+Do not assume a healthy database connection means the sample accounts have been seeded.
 
-Expected right now:
+The route modules cover the public shop, POS and orders, inventory, products/categories, staff,
+attendance/overtime/scheduling, promotions, refunds, account security, and audit history. A usual
+staff flow is: sign in → clock in / meet the shift gate → use the role-based workspace → complete a
+sale or manage stock/team records → review the resulting order or audit history → clock out. Managers
+also manage products, staff, schedules, refunds, and audit records. The public shop is separate from
+staff sign-in.
 
-| Page | Result |
-|---|---|
-| `/login`, `/dashboard`, `/account` | works (provided) |
-| Shop, POS, Orders, Inventory, Products, Staff, Attendance, Promos, Refunds, Audit | **501 — Backend not built yet**, showing the owner and routines |
+The complete integration suite (`npm test`) uses a database and includes write operations. Run it
+only on a disposable test database with known test accounts. The pure attendance and audit-format
+unit tests can be run without the database:
 
-Every 501 page is a checklist item: when it renders the real template instead, that route is done.
+```powershell
+node --test tests/attendance-service.js tests/audit-format.test.js
+```
 
 ## 3. Where everything lives
 

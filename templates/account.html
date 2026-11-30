@@ -5,11 +5,34 @@
   <h1>Account &amp; security</h1>
   <a class="btn btn-quiet" href="{{ url_for('attendance.index') }}">My attendance</a>
 </div>
-{% if current_user.role == 'Admin' %}
+{% if current_user.role_code == 'AD' %}
 <form class="form medium" method="post">
-  <h2 class="flush">Admin approval PIN</h2>
+  <h2 class="flush">Manager profile name</h2>
+  <p class="muted">Update the name shown in the app. Your manager role and sign-in username stay the same.</p>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="update_name">
+  <div class="field-grid">
+    <div class="field">
+      <label for="first_name">First name</label>
+      <input id="first_name" name="first_name" maxlength="50" value="{{ profile.first_name if profile else '' }}" autocomplete="given-name" required>
+    </div>
+    <div class="field">
+      <label for="last_name">Last name</label>
+      <input id="last_name" name="last_name" maxlength="50" value="{{ profile.last_name if profile else '' }}" autocomplete="family-name" required>
+    </div>
+    <div class="field span-2">
+      <label for="current_password">Current password</label>
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Save name</button></div>
+</form>
+
+<form class="form medium" method="post">
+  <h2 class="flush">Manager approval PIN</h2>
   <p class="muted">Use 6–12 digits. You will enter it to confirm management changes.</p>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="save_pin">
   <div class="field-grid">
     <div class="field span-2">
       <label for="password">Current password</label>
@@ -26,5 +49,5 @@
   </div>
   <div class="form-actions"><button class="btn">Save PIN</button></div>
 </form>
-{% else %}<p>Ask an admin to update your staff account.</p>{% endif %}
+{% else %}<p>Ask a manager to update your staff account.</p>{% endif %}
 {% endblock %}
