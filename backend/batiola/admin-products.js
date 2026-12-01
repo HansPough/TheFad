@@ -154,7 +154,7 @@ export default function register(router) {
       const { mimes, datas } = readPhotos((req.files || []).filter((file) => file.fieldname === 'photos'));
       const created = await db.callProcedure(
         'sp_create_product', form.product_name, toDecimal(form.base_price, 'Price'),
-        toInt(form.category_id, 'Category'), form.description, form.sizes, form.colors, mimes, datas, null,
+        toInt(form.category_id, 'Category'), form.description, form.sizes, form.colors, mimes, datas, null, req.session.user_id, null,
       );
       flash(req, 'success', 'Product added.');
       return res.redirect(urlFor('admin_products.edit', { product_id: created.p_product_id }));
