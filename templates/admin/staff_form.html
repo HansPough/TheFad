@@ -38,14 +38,12 @@
       </div>
       <div class="field">
         <label for="station">Station <span class="muted small">(optional)</span></label>
-        <select id="station" name="station">
-          <option value="">Select station</option>
-          <option value="Counter 1" {{ 'selected' if person.station == 'Counter 1' }}>Counter1</option>
-          <option value="Counter 2" {{ 'selected' if person.station == 'Counter 2' }}>Counter2</option>
-          {% if person.station and person.station not in ['Counter 1', 'Counter 2'] %}
-          <option value="{{ person.station }}" selected>{{ person.station }}</option>
-          {% endif %}
-        </select>
+        <input id="station" name="station" list="station-options" value="{{ person.station or '' }}" maxlength="50" placeholder="Select or type a station">
+        <datalist id="station-options">
+          {% for opt in stations %}
+          <option value="{{ opt }}">
+          {% endfor %}
+        </datalist>
       </div>
       <div class="field">
         <label for="hired_on">Start date</label>

@@ -683,8 +683,7 @@ input.narrow:not([type=checkbox]):not([type=radio]) { width: 110px; }
 /* TEAM Attendance and Staff reference layout. */
 .staff .content:has(> .team-page) { padding: 2rem 3rem 3rem; }
 .staff .team-page h1 { font-size: 2.25rem; }
-.staff .team-page > .head { align-items: center; margin-bottom: 1.25rem; }
-.staff .attendance-personal > .head { margin-bottom: 3rem; }
+.staff .team-page > .head { align-items: center; min-height: 44px; margin-bottom: 1.25rem; }
 .staff .team-page .head .btn { min-height: 42px; padding: .65rem 1.35rem; border-radius: 999px; }
 .staff .team-page .btn { min-height: 38px; box-shadow: none; }
 .staff .team-page .btn-sm { min-height: 32px; padding: .35rem .8rem; border-radius: 999px; font-size: .75rem; }
@@ -750,7 +749,6 @@ input.narrow:not([type=checkbox]):not([type=radio]) { width: 110px; }
 @media (max-width: 560px) {
   .staff .content:has(> .team-page) { padding: 1rem; }
   .staff .team-page h1 { font-size: 1.8rem; }
-  .staff .attendance-personal > .head { margin-bottom: 1.5rem; }
   .staff .team-page .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .staff .team-page .toolbar { align-items: stretch; }
   .staff .team-page .toolbar input:not([type=checkbox]), .staff .team-page .toolbar select { width: 100%; }

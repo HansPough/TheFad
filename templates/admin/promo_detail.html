@@ -2,7 +2,7 @@
 {% block title %}{{ promo.discount_name }} · Promo{% endblock %}
 {% block content %}
 <div class="head"><div><span class="eyebrow">Promotion</span><h1>{{ promo.discount_name }}</h1></div><div>
-<a class="btn btn-quiet" href="{{ url_for('admin_promos.index') }}">All promos</a>
+<a class="btn btn-quiet" href="{{ url_for('admin_promos.index') }}">Back</a>
 <a class="btn" href="{{ url_for('admin_promos.edit', {discount_id: promo.discount_id}) }}">Edit promo</a>
 </div></div>
 <div class="promo-detail">

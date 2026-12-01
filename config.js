@@ -17,6 +17,8 @@ export const config = {
   mfaEnabled: (process.env.MFA_ENABLED || 'false').toLowerCase() === 'true',
   // Prototype only: unlock navigation so every page opens without an active shift.
   navUnlocked: (process.env.NAV_UNLOCKED || 'false').toLowerCase() === 'true',
+  // Testing only: auto-sign-in as a staff username (e.g. admin or cashier1) when no session exists.
+  devAutoLogin: String(process.env.DEV_AUTO_LOGIN || '').trim(),
 
   sessionMaxAge: 8 * 60 * 60 * 1000,
 

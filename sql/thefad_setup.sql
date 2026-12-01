@@ -1300,8 +1300,11 @@ BEGIN
     SELECT v_now::date + s.shift_start, v_now::date + s.shift_end INTO v_start, v_end FROM shift_setting s WHERE setting_id = 1;
     v_work := EXTRACT(ISODOW FROM v_now) IN (1,2,3,4,5,6);
     RETURN QUERY SELECT u.is_active,
-      u.is_active AND EXISTS(SELECT 1 FROM daily_time_record t WHERE t.user_id = u.user_id
-           AND t.time_out IS NULL AND v_now >= t.time_in AND v_now < t.scheduled_end),
+      u.is_active AND (
+        u.user_type = 'AD'
+        OR EXISTS(SELECT 1 FROM daily_time_record t WHERE t.user_id = u.user_id
+             AND t.time_out IS NULL AND v_now >= t.time_in AND v_now < t.scheduled_end)
+      ),
       u.is_active AND v_work AND v_now >= v_start AND v_now < v_end
            AND NOT EXISTS(SELECT 1 FROM daily_time_record t WHERE t.user_id=u.user_id AND t.shift_type='Regular' AND t.time_in::date=v_now::date),
       v_now, COALESCE((SELECT t.scheduled_end FROM daily_time_record t WHERE t.user_id=u.user_id AND t.shift_type='Regular' AND t.time_out IS NULL LIMIT 1),v_end), u.user_type FROM users u WHERE u.user_id = p_user_id;

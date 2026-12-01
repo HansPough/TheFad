@@ -145,6 +145,7 @@ export default function register(router) {
 
   router.post('/logout', 'auth.logout', (req, res) => {
     resetSession(req);
+    if (config.devAutoLogin) req.session.devSignedOut = true;
     flash(req, 'success', 'You have been signed out.');
     res.redirect('/login');
   });

@@ -125,6 +125,29 @@ export function createApp({
 
   if (beforeRoutes) app.use(beforeRoutes);
 
+  // Testing only: auto-sign-in as any active staff account (admin or cashier) when configured.
+  if (!beforeRoutes && config.devAutoLogin) {
+    app.use(async (req, res, next) => {
+      if (req.session.user_id || req.session.devSignedOut) return next();
+      if (['/login', '/logout', '/health'].includes(req.path)) return next();
+      try {
+        const staff = await db.callFunction('fn_list_staff');
+        const target = config.devAutoLogin.toLowerCase();
+        const user = staff.find((row) => row.is_active && row.username.toLowerCase() === target);
+        if (user) {
+          req.session.user_id = user.user_id;
+          req.session.username = user.username;
+          req.session.user_type = user.user_type;
+          const full = `${user.first_name || ''} ${user.last_name || ''}`.trim();
+          req.session.display_name = full || user.username;
+        }
+      } catch (error) {
+        console.warn('DEV_AUTO_LOGIN failed:', error.message);
+      }
+      return next();
+    });
+  }
+
   // Every POST must carry the session's CSRF token.
   app.use((req, res, next) => {
     if (verifyCsrf(req)) return next();

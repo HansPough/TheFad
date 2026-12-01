@@ -40,11 +40,26 @@ function readStaff(body, editing) {
   return { username, first_name: firstName, last_name: lastName, email, user_type: userType, station, hired_on: hiredOn, password };
 }
 
-function staffForm(req, res, person, editing, userId, status = 200) {
+const DEFAULT_STATIONS = ['Counter 1', 'Counter 2', 'Online Orders', 'Stockroom'];
+
+async function stationChoices() {
+  const seen = new Set(DEFAULT_STATIONS);
+  try {
+    const staff = await db.callFunction('fn_list_staff');
+    for (const person of staff) {
+      const value = String(person.station || '').trim();
+      if (value) seen.add(value);
+    }
+  } catch { /* fall back to defaults if DB lookup fails */ }
+  return [...seen];
+}
+
+async function staffForm(req, res, person, editing, userId, status = 200) {
   return renderPage(req, res, 'admin/staff_form.html', {
     editing,
     user_id: userId,
     person,
+    stations: await stationChoices(),
   }, status);
 }
 
