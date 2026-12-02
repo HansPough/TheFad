@@ -10,7 +10,6 @@ const ROUTES = {
 
   'auth.staff': '/staff',
   'auth.login': '/login',
-  'auth.verify_otp': '/verify-otp',
   'auth.logout': '/logout',
   'auth.account': '/account',
 

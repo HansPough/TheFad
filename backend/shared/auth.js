@@ -125,22 +125,8 @@ export default function register(router) {
       flash(req, 'error', 'Incorrect username or password.');
       return renderPage(req, res, 'login.html', { next, username }, 401);
     }
-    if (config.mfaEnabled) {
-      resetSession(req);
-      req.session.pending_user = {
-        user_id: user.user_id, username: user.username, first_name: user.first_name,
-        last_name: user.last_name, user_type: user.user_type,
-      };
-      return res.redirect('/verify-otp');
-    }
     startSession(req, user);
     return res.redirect(safeNext(next) ? next : HOME);
-  });
-
-  router.get('/verify-otp', 'auth.verify_otp', (req, res) => {
-    if (!req.session.pending_user) return res.redirect('/login');
-    flash(req, 'info', 'The OTP step is not built yet (phase 2).');
-    return renderPage(req, res, 'login.html', { next: '', username: '' });
   });
 
   router.post('/logout', 'auth.logout', (req, res) => {

@@ -14,7 +14,6 @@ export const config = {
   // Product photos live in the database; refuse bigger uploads before buffering them.
   maxContentLength: 26 * 1024 * 1024,
 
-  mfaEnabled: (process.env.MFA_ENABLED || 'false').toLowerCase() === 'true',
   // Prototype only: unlock navigation so every page opens without an active shift.
   navUnlocked: (process.env.NAV_UNLOCKED || 'false').toLowerCase() === 'true',
   // Testing only: auto-sign-in as a staff username (e.g. admin or cashier1) when no session exists.
