@@ -18,10 +18,9 @@
   <a class="btn btn-quiet" href="{{ url_for('audit.index') }}">Reset</a>
 </form>
 {% if rows|length %}<div class="table-wrap"><table class="table audit-table" data-pagination="server" data-offset="{{ (page - 1) * 50 }}">
-  <thead><tr><th class="num">#</th><th>Time</th><th class="num">Event ID</th><th>Staff name</th><th>Role</th><th>Details</th></tr></thead>
+  <thead><tr><th>Time</th><th class="num">Event ID</th><th>Staff name</th><th>Role</th><th>Details</th></tr></thead>
   <tbody>{% for r in rows %}
     <tr>
-      <td class="num">{{ (page - 1) * 50 + loop.index }}</td>
       <td class="date-cell">{{ r.time|dt }}</td>
       <td class="num id-cell">{{ r.audit_id }}</td>
       <td><strong>{{ r.name }}</strong><div class="muted small">{{ r.actor }}</div>{% if r.approved_by %}<div class="muted small">Approved by {{ r.approved_by }}</div>{% endif %}</td>

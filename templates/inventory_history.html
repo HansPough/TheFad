@@ -46,7 +46,6 @@
 <div class="mv-card">
   <table class="mv-table">
     <colgroup>
-      <col style="width: 44px">
       <col>
       <col style="width: 190px">
       <col style="width: 130px">
@@ -58,14 +57,13 @@
     </colgroup>
     <thead>
       <tr>
-        <th>#</th><th>Product</th><th>Date</th><th>Recorded by</th><th>Source</th>
+        <th>Product</th><th>Date</th><th>Recorded by</th><th>Source</th>
         <th class="num">Added</th><th class="num">Deducted</th><th class="num">Balance</th><th>Movements</th>
       </tr>
     </thead>
     <tbody>
       {% for row in rows %}
       <tr>
-        <td class="muted">{{ loop.index }}</td>
         <td class="mv-product">{{ row.name }}{% if row.variant %}<small>{{ row.variant }}</small>{% endif %}</td>
         <td>{{ row.logged_at | dt }}</td>
         <td>{{ row.recorded_by }}</td>
@@ -76,7 +74,7 @@
         <td><span class="mv-badge {{ row.direction }}">{{ row.badge }}</span></td>
       </tr>
       {% else %}
-      <tr><td colspan="9" class="mv-empty">No changes match these filters.</td></tr>
+      <tr><td colspan="8" class="mv-empty">No changes match these filters.</td></tr>
       {% endfor %}
     </tbody>
   </table>

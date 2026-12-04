@@ -24,9 +24,11 @@ export async function approvalGuard(req, res, next) {
       message: 'This page is for managers. Ask a manager if you need access.',
     }, 403);
   }
-  const username = req.session.user_type === 'AD'
-    ? req.session.username
-    : String(req.body.approval_username || '').trim();
+  if (req.session.user_type === 'AD') {
+    req.session.approval_actor = req.session.username;
+    return next();
+  }
+  const username = String(req.body.approval_username || '').trim();
   let verified;
   try {
     verified = await db.callFunctionOne('fn_verify_management_pin', username, String(req.body.approval_pin || ''));

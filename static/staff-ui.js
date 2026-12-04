@@ -35,17 +35,13 @@
     let rows = Array.from(body.rows);
     if (!rows.length || rows.some(row => row.cells.length !== table.tHead.rows[0].cells.length)) return;
     const headings = Array.from(table.tHead.rows[0].cells);
-    const number = document.createElement('th'); number.textContent = '#'; number.scope = 'col'; table.tHead.rows[0].prepend(number);
-    const offset = Number(table.dataset.offset || 0);
-    rows.forEach((row, i) => { const cell = row.insertCell(0); cell.textContent = offset + i + 1; cell.className = 'row-number'; });
-    if (table.tFoot) Array.from(table.tFoot.rows).forEach(row => { row.cells[0].colSpan += 1; });
     let page = 1, size = 10;
     const server = table.dataset.pagination === 'server';
     const teamTable = Boolean(wrap.closest('.team-page'));
     let status, previous, next;
     function render() {
       const count = Math.max(1, Math.ceil(rows.length / size)); page = Math.min(page, count);
-      rows.forEach((row, i) => { row.hidden = !server && !teamTable && (i < (page - 1) * size || i >= page * size); body.append(row); row.cells[0].textContent = offset + i + 1; });
+      rows.forEach((row, i) => { row.hidden = !server && !teamTable && (i < (page - 1) * size || i >= page * size); body.append(row); });
       if (status) { status.textContent = `${(page - 1) * size + 1}–${Math.min(page * size, rows.length)} of ${rows.length} · Page ${page} of ${count}`; previous.disabled = page === 1; next.disabled = page === count; }
     }
     function sortValue(cell) {
@@ -61,7 +57,7 @@
       let ascending = false;
       button.addEventListener('click', () => {
         ascending = !ascending; headings.forEach(h => h.removeAttribute('aria-sort')); heading.setAttribute('aria-sort', ascending ? 'ascending' : 'descending');
-        rows.sort((a,b) => { const x=sortValue(a.cells[column+1]), y=sortValue(b.cells[column+1]); const result=typeof x==='number' && typeof y==='number' ? x-y : String(x).localeCompare(String(y), undefined, {numeric:true,sensitivity:'base'}); return ascending ? result : -result; });
+        rows.sort((a,b) => { const x=sortValue(a.cells[column]), y=sortValue(b.cells[column]); const result=typeof x==='number' && typeof y==='number' ? x-y : String(x).localeCompare(String(y), undefined, {numeric:true,sensitivity:'base'}); return ascending ? result : -result; });
         button.textContent = label + (ascending ? ' ↑' : ' ↓'); page=1; render();
       }); heading.replaceChildren(button);
     });
@@ -125,8 +121,13 @@
     promo.addEventListener('input', dates); dates();
   }
   document.querySelectorAll('[data-promo-scope]').forEach(scope => {
-    const product = scope.closest('.promo-products-panel').querySelector('.promo-product-field');
-    const sync = () => { product.hidden = scope.value !== 'PRODUCT'; };
+    const panel = scope.closest('.promo-products-panel');
+    const product = panel.querySelector('.promo-product-field');
+    const category = panel.querySelector('.promo-category-field');
+    const sync = () => {
+      if (product) product.hidden = scope.value !== 'PRODUCT';
+      if (category) category.hidden = scope.value !== 'CATEGORY';
+    };
     scope.addEventListener('change', sync); sync();
   });
 

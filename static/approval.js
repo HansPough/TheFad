@@ -1,7 +1,7 @@
 /* Approval remains verified on the server for every management POST. */
 (function () {
   const dialog = document.getElementById('form-approval-modal');
-  if (!dialog || !document.body.classList.contains('staff')) return;
+  if (!dialog || !document.body.classList.contains('staff') || document.body.dataset.role === 'AD') return;
   const approval = document.getElementById('form-approval');
   const pin = document.getElementById('form-approval-pin');
   const username = document.getElementById('form-approval-username');

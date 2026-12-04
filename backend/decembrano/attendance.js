@@ -18,6 +18,7 @@ import { loginRequired, roleRequired } from '../shared/auth.js';
 import {
   attendanceBoardView,
   attendanceView,
+  normalizeWorkDays,
   overtimeDefaults,
   overtimeFormValue,
   readDate,
@@ -144,13 +145,14 @@ export default function register(router) {
 
   router.get('/attendance/everyone', 'attendance.everyone', roleRequired('AD'), async (req, res) => {
     const now = shopNow();
+    const rules = await shiftRules(req);
     const range = rangeOrFlash(req, req.query);
     const userId = staffIdOrFlash(req, req.query.user_id);
     let rows = [];
     let staff = [];
     try {
       [rows, staff] = await Promise.all([
-        db.callFunction('fn_attendance_board', isoDate(range.start), isoDate(range.end), userId, config.workDays),
+        db.callFunction('fn_attendance_board', isoDate(range.start), isoDate(range.end), userId, rules.work_days),
         db.callFunction('fn_list_staff'),
       ]);
     } catch (error) {
@@ -422,27 +424,26 @@ export default function register(router) {
 
   router.post('/attendance/schedule', 'attendance.schedule', roleRequired('AD'), async (req, res) => {
     const rules = await shiftRules(req);
+    const entered = {
+      shift_start: String(req.body.shift_start || rules.shift_start).slice(0, 5),
+      shift_end: String(req.body.shift_end || rules.shift_end).slice(0, 5),
+      grace: req.body.grace_minutes ?? rules.grace,
+      work_days: normalizeWorkDays(req.body.work_days),
+    };
     let values;
     try {
       values = readScheduleInput(req.body);
     } catch (error) {
       flash(req, 'error', error.message);
-      return renderPage(req, res, 'schedule.html', {
-        tab: 'schedule',
-        s: {
-          shift_start: String(req.body.shift_start || rules.shift_start).slice(0, 5),
-          shift_end: String(req.body.shift_end || rules.shift_end).slice(0, 5),
-          grace_minutes: req.body.grace_minutes ?? rules.grace,
-        },
-      }, 400);
+      return renderPage(req, res, 'schedule.html', scheduleView(entered), 400);
     }
     try {
-      await db.callProcedure('sp_save_shift_setting', values.shift_start, values.shift_end, values.grace_minutes);
+      await db.callProcedure('sp_save_shift_setting', values.shift_start, values.shift_end, values.grace_minutes, values.work_days);
       flash(req, 'success', 'Schedule saved.');
       return res.redirect(urlFor('attendance.schedule'));
     } catch (error) {
       flash(req, 'error', error.message);
-      return renderPage(req, res, 'schedule.html', { tab: 'schedule', s: req.body }, 400);
+      return renderPage(req, res, 'schedule.html', scheduleView(entered), 400);
     }
   });
 }

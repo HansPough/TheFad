@@ -26,7 +26,15 @@ function productFamilies(rows) {
   for (const row of rows) {
     if (!row.is_active) continue;
     const key = `${row.category_id}||${row.product_name}`;
-    if (!seen.has(key)) seen.set(key, { product_id: row.product_id, name: row.product_name });
+    if (!seen.has(key)) {
+      seen.set(key, {
+        product_id: row.product_id,
+        category_id: row.category_id,
+        name: row.product_name,
+        discount_name: row.discount_name || '',
+        discount_percentage: row.discount_percentage || null,
+      });
+    }
   }
   return [...seen.values()].sort((left, right) => left.name.localeCompare(right.name));
 }
@@ -68,11 +76,16 @@ function backTo(req) {
 /** Add/edit form. `overrides` holds what the admin typed, so a failed save does not lose it. */
 async function showPromoForm(req, res, discountId, overrides = {}, status = 200) {
   let products = [];
+  let categories = [];
   let linked = [];
   let promo = {};
   try {
-    const rows = await db.callFunction('fn_list_products', null, null, true);
+    const [rows, cats] = await Promise.all([
+      db.callFunction('fn_list_products', null, null, true),
+      db.callFunction('fn_list_categories'),
+    ]);
     products = productFamilies(rows);
+    categories = cats;
     if (discountId) {
       promo = await db.callFunctionOne('fn_get_discount', discountId);
       if (!promo) return missingPromo(req, res);
@@ -87,6 +100,7 @@ async function showPromoForm(req, res, discountId, overrides = {}, status = 200)
     discount_id: discountId,
     today: shopNow(),
     products,
+    categories,
     promo: { ...promo, ...overrides },
     linked,
   }, status);
@@ -102,14 +116,21 @@ function readPromoForm(body) {
   const end = readDate(body.end_date, 'End date');
   if (end < start) throw new ValidationError('The end date must be on or after the start date.');
   const scope = String(body.scope || 'NONE').toUpperCase();
-  if (!['NONE', 'PRODUCT', 'STORE'].includes(scope)) throw new ValidationError('Choose no products, one product, or the whole store.');
+  if (!['NONE', 'PRODUCT', 'CATEGORY', 'STORE'].includes(scope)) {
+    throw new ValidationError('Choose no products, one product, one category, or the whole store.');
+  }
   let productId = null;
+  let categoryId = null;
   if (scope === 'PRODUCT') {
     const text = String(body.product_id ?? '').trim();
     if (!text) throw new ValidationError('Choose a product.');
     productId = toInt(text, 'Product');
+  } else if (scope === 'CATEGORY') {
+    const text = String(body.category_id ?? '').trim();
+    if (!text) throw new ValidationError('Choose a category.');
+    categoryId = toInt(text, 'Category');
   }
-  return { name, percentage, start, end, scope, productId };
+  return { name, percentage, start, end, scope, productId, categoryId };
 }
 
 /** What the admin typed, for re-showing the form after a failed save. */
@@ -121,6 +142,7 @@ function enteredPromo(body) {
     end_date: String(body.end_date || '').trim(),
     scope: String(body.scope || 'NONE').toUpperCase(),
     product_id: String(body.product_id ?? '').trim() || null,
+    category_id: String(body.category_id ?? '').trim() || null,
   };
 }
 
@@ -149,12 +171,12 @@ export default function register(router) {
     try {
       const form = readPromoForm(req.body);
       created = await db.callProcedure(
-        'sp_create_discount', form.name, form.percentage, form.start, form.end, form.scope, form.productId, null,
+        'sp_create_discount', form.name, form.percentage, form.start, form.end, form.scope, form.productId, form.categoryId, null,
       );
       // Some database versions link only the chosen size/colour on create; apply the promo to the
-      // whole product family (or the store) so the result matches the Apply action on the edit page.
+      // whole product family (or category / store) so the result matches the Apply action on the edit page.
       if (form.scope !== 'NONE') {
-        await db.callProcedure('sp_apply_discount', created.p_discount_id, form.scope, form.productId, null);
+        await db.callProcedure('sp_apply_discount', created.p_discount_id, form.scope, form.productId, form.categoryId, null);
       }
     } catch (error) {
       flash(req, 'error', error.message);
@@ -219,14 +241,19 @@ export default function register(router) {
     const discountId = Number(req.params.discount_id);
     try {
       const scope = String(req.body.scope || '').toUpperCase();
-      if (!['PRODUCT', 'STORE'].includes(scope)) throw new ValidationError('Choose one product or the whole store.');
+      if (!['PRODUCT', 'CATEGORY', 'STORE'].includes(scope)) throw new ValidationError('Choose one product, one category, or the whole store.');
       let productId = null;
+      let categoryId = null;
       if (scope === 'PRODUCT') {
         const text = String(req.body.product_id ?? '').trim();
         if (!text) throw new ValidationError('Choose a product.');
         productId = toInt(text, 'Product');
+      } else if (scope === 'CATEGORY') {
+        const text = String(req.body.category_id ?? '').trim();
+        if (!text) throw new ValidationError('Choose a category.');
+        categoryId = toInt(text, 'Category');
       }
-      const applied = await db.callProcedure('sp_apply_discount', discountId, scope, productId, null);
+      const applied = await db.callProcedure('sp_apply_discount', discountId, scope, productId, categoryId, null);
       flash(req, 'success', `Promo applied to ${applied.p_products_updated} item${applied.p_products_updated === 1 ? '' : 's'}.`);
     } catch (error) {
       flash(req, 'error', error.message);

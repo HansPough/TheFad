@@ -41,26 +41,36 @@
     <select id="scope" name="scope" form="promo-editor" data-promo-scope>
       <option value="NONE" {{ 'selected' if promo.scope == 'NONE' }}>No products yet</option>
       <option value="PRODUCT" {{ 'selected' if promo.scope == 'PRODUCT' }}>One product</option>
+      <option value="CATEGORY" {{ 'selected' if promo.scope == 'CATEGORY' }}>One category</option>
       <option value="STORE" {{ 'selected' if promo.scope == 'STORE' }}>Whole store</option>
     </select>
   </div>
   <div class="field promo-product-field">
     <label for="product_id">Product</label>
     <select id="product_id" name="product_id" form="promo-editor">
-      {% for p in products %}<option value="{{ p.product_id }}" {{ 'selected' if promo.product_id|string == p.product_id|string }}>{{ p.name }}</option>{% endfor %}
+      {% for p in products %}<option value="{{ p.product_id }}" data-cat="{{ p.category_id }}" data-promo="{{ p.discount_name }}" data-pct="{{ p.discount_percentage or '' }}" {{ 'selected' if promo.product_id|string == p.product_id|string }}>{{ p.name }}{% if p.discount_name %} ({{ p.discount_name }} · {{ p.discount_percentage }}% off){% endif %}</option>{% endfor %}
+    </select>
+  </div>
+  <div class="field promo-category-field">
+    <label for="category_id">Category</label>
+    <select id="category_id" name="category_id" form="promo-editor">
+      {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if promo.category_id|string == c.category_id|string }}>{{ c.category_name }} ({{ c.product_count }})</option>{% endfor %}
     </select>
   </div>
   {% elif promo.status == 'Active' %}
-  <p class="muted small">Apply this active promo to a product or the whole store. Save changes to the promo details first.</p>
-  <form method="post" action="{{ url_for('admin_promos.apply', {discount_id: discount_id}) }}">
+  <p class="muted small">Apply this active promo to a product, a category, or the whole store. Save changes to the promo details first.</p>
+  <form id="promo-apply-form" method="post" action="{{ url_for('admin_promos.apply', {discount_id: discount_id}) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <div class="field"><label for="apply-scope">Apply to</label>
       <select id="apply-scope" name="scope" data-promo-scope>
-        <option value="PRODUCT">One product</option><option value="STORE">Whole store</option>
+        <option value="PRODUCT">One product</option><option value="CATEGORY">One category</option><option value="STORE">Whole store</option>
       </select>
     </div>
     <div class="field promo-product-field"><label for="apply-product">Product</label>
-      <select id="apply-product" name="product_id">{% for p in products %}<option value="{{ p.product_id }}">{{ p.name }}</option>{% endfor %}</select>
+      <select id="apply-product" name="product_id">{% for p in products %}<option value="{{ p.product_id }}" data-cat="{{ p.category_id }}" data-promo="{{ p.discount_name }}" data-pct="{{ p.discount_percentage or '' }}">{{ p.name }}{% if p.discount_name %} ({{ p.discount_name }} · {{ p.discount_percentage }}% off){% endif %}</option>{% endfor %}</select>
+    </div>
+    <div class="field promo-category-field"><label for="apply-category">Category</label>
+      <select id="apply-category" name="category_id">{% for c in categories %}<option value="{{ c.category_id }}">{{ c.category_name }} ({{ c.product_count }})</option>{% endfor %}</select>
     </div>
     <button class="btn" type="submit">Apply promo</button>
   </form>
@@ -87,4 +97,79 @@
 {% else %}<p class="empty">No products are on this promo.</p>{% endif %}
 
 {% endif %}
+
+<dialog class="modal" id="promo-replace-modal" aria-labelledby="promo-replace-title">
+  <div class="modal-body">
+    <span class="eyebrow">Replace existing promo</span>
+    <h2 class="modal-title" id="promo-replace-title">Replace current promo?</h2>
+    <p class="modal-copy" id="promo-replace-message"></p>
+    <div class="modal-actions">
+      <button class="btn btn-quiet" type="button" id="promo-replace-cancel">Cancel</button>
+      <button class="btn" type="button" id="promo-replace-confirm">Continue</button>
+    </div>
+  </div>
+</dialog>
+
+<script>
+(() => {
+  const modal = document.getElementById('promo-replace-modal');
+  const msg = document.getElementById('promo-replace-message');
+  const cancelBtn = document.getElementById('promo-replace-cancel');
+  const confirmBtn = document.getElementById('promo-replace-confirm');
+  if (!modal) return;
+  const currentName = {{ (promo.discount_name or '')|tojson }};
+  let pendingForm = null;
+
+  function conflictMessage(scopeEl, productEl, categoryEl) {
+    if (!scopeEl || !productEl) return '';
+    const scope = scopeEl.value;
+    if (scope === 'PRODUCT') {
+      const opt = productEl.selectedOptions[0];
+      const existing = opt?.dataset.promo || '';
+      const pct = opt?.dataset.pct ? ` (${opt.dataset.pct}% off)` : '';
+      if (!existing || existing === currentName) return '';
+      const pname = opt.textContent.replace(/\s*\(.*\)$/, '');
+      return `${pname} already has "${existing}"${pct}. Applying this promo will replace it. Would you like to continue?`;
+    }
+    if (scope === 'CATEGORY' && categoryEl) {
+      const catId = categoryEl.value;
+      const others = [...new Set(
+        [...productEl.options].filter((o) => o.dataset.cat === catId).map((o) => o.dataset.promo).filter((n) => n && n !== currentName)
+      )];
+      if (!others.length) return '';
+      return `Some products in this category already have another promo (${others.slice(0, 3).join(', ')}${others.length > 3 ? ', ...' : ''}). Applying to this category will replace their existing promo. Would you like to continue?`;
+    }
+    if (scope === 'STORE') {
+      const others = [...new Set(
+        [...productEl.options].map((o) => o.dataset.promo).filter((n) => n && n !== currentName)
+      )];
+      if (!others.length) return '';
+      return `Some products currently have another promo (${others.slice(0, 3).join(', ')}${others.length > 3 ? ', ...' : ''}). Applying to the whole store will replace their existing promo. Would you like to continue?`;
+    }
+    return '';
+  }
+
+  function wireForm(formId, scopeId, productId, categoryId) {
+    const form = document.getElementById(formId);
+    if (!form) return;
+    let confirmed = false;
+    form.addEventListener('submit', (e) => {
+      if (confirmed) { confirmed = false; return; }
+      const text = conflictMessage(document.getElementById(scopeId), document.getElementById(productId), document.getElementById(categoryId));
+      if (!text) return;
+      e.preventDefault();
+      pendingForm = { form, confirm: () => { confirmed = true; form.requestSubmit(); } };
+      msg.textContent = text;
+      modal.showModal();
+      confirmBtn.focus();
+    });
+  }
+
+  {% if not editing %}wireForm('promo-editor', 'scope', 'product_id', 'category_id');{% endif %}
+  wireForm('promo-apply-form', 'apply-scope', 'apply-product', 'apply-category');
+  confirmBtn.addEventListener('click', () => { const p = pendingForm; pendingForm = null; modal.close(); if (p) p.confirm(); });
+  cancelBtn.addEventListener('click', () => { pendingForm = null; modal.close(); });
+  modal.addEventListener('close', () => { pendingForm = null; });
+})();
+</script>
 {% endblock %}

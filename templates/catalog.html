@@ -5,8 +5,7 @@
 {% block content %}
 <section class="hero">
   <h1>Fashion You Always Deserve</h1>
-  <p class="muted">Search by name, color or size. To order, message our <a href="{{ store.facebook }}" target="_blank" rel="noopener">official Facebook page</a>.</p>
-  <p class="muted small">Illustrative stock photos only; actual items may differ. People shown do not endorse The Fad.</p>
+  <p class="muted">Search by name, color or size.</p>
 </section>
 
 <div class="shop-layout">
@@ -36,7 +35,7 @@
 
 {% macro card_html(c) %}
 <article class="card {{ 'is-out' if c.status == 'out' else '' }}">
-  <a class="card-img" href="{{ url_for('catalog.product', {product_id: c.first_id}) }}" aria-label="{{ c.name }}">
+  <a class="card-img" href="{{ url_for('catalog.product', {product_id: c.first_id, from_cat: category or None}) }}" aria-label="{{ c.name }}">
     {{ thumb(c.image_id, c.name, 'card') }}
     <span class="card-badges">
       {% if c.promo %}<span class="badge promo">{{ c.promo.discount_percentage }}% off</span>{% endif %}
@@ -44,11 +43,11 @@
     </span>
   </a>
   <div class="card-body">
-    <h3><a href="{{ url_for('catalog.product', {product_id: c.first_id}) }}">{{ c.name }}</a></h3>
+    <h3><a href="{{ url_for('catalog.product', {product_id: c.first_id, from_cat: category or None}) }}">{{ c.name }}</a></h3>
     <p class="card-price">{{ price(c) }}</p>
     {% if c.colors|length %}
     <p class="dots" aria-label="Colors">
-      {% for col in c.colors|limit(6) %}<a class="dot" href="{{ url_for('catalog.product', {product_id: col.first_id, color: col.name}) }}"
+      {% for col in c.colors|limit(6) %}<a class="dot" href="{{ url_for('catalog.product', {product_id: col.first_id, color: col.name, from_cat: category or None}) }}"
         style="background: {{ col.name|color_hex }}" title="{{ col.name }}" aria-label="{{ col.name }}"
         {% if col.image_id %}data-img="{{ url_for('catalog.product_image', {image_id: col.image_id}) }}"{% endif %}></a>{% endfor %}
       {% if c.color_count > 6 %}<span class="muted small">+{{ c.color_count - 6 }}</span>{% endif %}

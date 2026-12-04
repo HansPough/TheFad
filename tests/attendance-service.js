@@ -116,8 +116,9 @@ test('started overtime can only extend its end with a reason', () => {
 test('schedule and attendance totals enforce the SQL limits', () => {
   assert.deepEqual(
     readScheduleInput({ shift_start: '09:00', shift_end: '17:00', grace_minutes: '15' }),
-    { shift_start: '09:00:00', shift_end: '17:00:00', grace_minutes: 15 },
+    { shift_start: '09:00:00', shift_end: '17:00:00', grace_minutes: 15, work_days: '1,2,3,4,5,6' },
   );
+  assert.throws(() => readScheduleInput({ shift_start: '09:00', shift_end: '17:00', grace_minutes: '15', work_days: '' }), ValidationError);
   assert.throws(() => readScheduleInput({ shift_start: '09:00', shift_end: '22:00', grace_minutes: '15' }), ValidationError);
   const view = attendanceBoardView([
     { user_id: 2, shift_type: 'Regular', status: 'Present', total_hours: 8, overtime_hours: 0 },

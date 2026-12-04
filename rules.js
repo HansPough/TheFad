@@ -29,6 +29,7 @@ export async function shiftRules(req) {
       rules.shift_end = row.shift_end;
       rules.grace = row.grace_minutes;
       rules.shift_hours = row.shift_hours;
+      if (row.work_days) rules.work_days = row.work_days;
     }
   } catch { /* keep the configured defaults */ }
   if (req) req._shiftRules = rules;

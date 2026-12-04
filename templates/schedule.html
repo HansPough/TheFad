@@ -13,6 +13,16 @@
   </div>
   <label for="grace_minutes">Grace for time in (minutes)</label>
   <input id="grace_minutes" name="grace_minutes" type="number" min="0" max="120" value="{{ s.grace_minutes }}" class="narrow" required>
+  <label>Active workdays</label>
+  <input type="hidden" name="work_days" value="">
+  <div class="day-checks" role="group" aria-label="Active workdays">
+    {% for code, label in day_choices %}
+    <label class="day-pill">
+      <input type="checkbox" name="work_days" value="{{ code }}" {{ 'checked' if code|int in s.work_days or code in s.work_days }}>
+      <span>{{ label }}</span>
+    </label>
+    {% endfor %}
+  </div>
   <div class="form-actions"><button class="btn" type="submit">Save schedule</button></div>
 </form>
 </div>

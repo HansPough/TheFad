@@ -26,9 +26,9 @@
         input.value = fields[name];
         extras.append(input);
       });
-      pin.value = '';
+      if (pin) pin.value = '';
       dialog.showModal();
-      pin.focus();
+      (pin || confirm).focus();
     });
   });
 

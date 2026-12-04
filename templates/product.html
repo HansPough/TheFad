@@ -3,7 +3,7 @@
 {% from "_macros.html" import thumb, swatch, stock_line %}
 {% block title %}{{ item.product_name }}{% endblock %}
 {% block content %}
-<div class="page-back"><a class="btn btn-quiet btn-sm" href="{{ url_for('catalog.index', {category: item.category_id}) if category else url_for('catalog.index') }}">&larr; Back to shop</a></div>
+<div class="page-back"><a class="btn btn-quiet btn-sm" href="{{ url_for('catalog.index', {category: from_cat}) if from_cat else url_for('catalog.index') }}">&larr; Back to shop</a></div>
 <p class="crumbs"><a href="{{ url_for('catalog.index') }}">Shop</a>
   {% if category %} / <a href="{{ url_for('catalog.index', {category: item.category_id}) }}">{{ category }}</a>{% endif %} / {{ item.product_name }}</p>
 <div class="detail">
@@ -14,14 +14,13 @@
        data-lightbox-name="{{ item.product_name }}" title="View full screen">
       {{ thumb(main_photo, item.product_name, 'detail') }}
     </a>
-    <p class="muted small zoom-hint">Click to enlarge. Illustrative stock photo; actual item may differ. The pictured model does not endorse The Fad.</p>
     {% else %}
     {{ thumb(None, item.product_name, 'detail') }}
     {% endif %}
     {% if photo_ids|length > 1 %}
     <div class="gallery-thumbs">
       {% for pid in photo_ids %}
-      <a href="{{ url_for('catalog.product', {product_id: item.product_id, color: selected or None, photo: pid}) }}"
+      <a href="{{ url_for('catalog.product', {product_id: item.product_id, color: selected or None, photo: pid, from_cat: from_cat or None}) }}"
          data-full="{{ photo_urls[loop.index0] }}" data-index="{{ loop.index0 }}"
          class="{{ 'on' if pid == main_photo else '' }}" aria-label="Show photo {{ loop.index }}"
          {% if pid == main_photo %}aria-current="true"{% endif %}>{{ thumb(pid, item.product_name, 'sm') }}</a>
@@ -44,31 +43,32 @@
     <div class="color-row">
       {% for c in colors %}
       <a class="color-opt {{ 'on' if c.name == selected else '' }} {{ 'out' if c.stock == 0 else '' }}"
-         href="{{ url_for('catalog.product', {product_id: c.first_id, color: c.name}) }}"
+         href="{{ url_for('catalog.product', {product_id: c.first_id, color: c.name, from_cat: from_cat or None}) }}"
          title="{{ c.name }}{{ ' (sold out)' if c.stock == 0 }}" {% if c.name == selected %}aria-current="true"{% endif %}>
         {{ swatch(c.name, 'lg') }}<span class="color-name">{{ c.name }}</span></a>
       {% endfor %}
     </div>
     {% endif %}
 
-    {% if variants|selectattr('size')|list %}
+    {% set has_sizes = false %}
+    {% for v in variants %}{% if v.size %}{% set has_sizes = true %}{% endif %}{% endfor %}
+    {% if has_sizes %}
     <h2 class="opt-title">Size</h2>
     <div class="size-grid">
-      {% for v in variants if v.size %}
+      {% for v in variants %}{% if v.size %}
       <div class="size-opt {{ 'out' if v.current_stock == 0 else ('low' if v.current_stock <= low_stock_limit else '') }}">
         <span class="size-name">{{ v.size }}</span>
-        <span class="size-stock">{{ 'Sold out' if v.current_stock == 0 else v.current_stock ~ ' left' }}</span>
+        <span class="size-stock">{{ 'Sold out' if v.current_stock == 0 else (v.current_stock + ' left') }}</span>
       </div>
-      {% endfor %}
+      {% endif %}{% endfor %}
     </div>
     {% endif %}
 
+    {% if item.description %}<h2 class="opt-title">Details</h2><p class="desc">{{ item.description }}</p>{% endif %}
+
     <div class="order-box">
       <a class="btn" href="{{ store.facebook }}" target="_blank" rel="noopener">Order on Facebook</a>
-      <span class="muted small">Message our official page to order.</span>
     </div>
-
-    {% if item.description %}<h2 class="opt-title">Details</h2><p class="desc">{{ item.description }}</p>{% endif %}
   </div>
 </div>
 {% endblock %}

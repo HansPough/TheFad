@@ -219,6 +219,16 @@ export function readOvertimeInput(body, existing, defaultGrace, now = shopNow())
   };
 }
 
+const DAY_CHOICES = [
+  ['1', 'Mon'], ['2', 'Tue'], ['3', 'Wed'], ['4', 'Thu'], ['5', 'Fri'], ['6', 'Sat'], ['7', 'Sun'],
+];
+
+export function normalizeWorkDays(raw) {
+  const list = Array.isArray(raw) ? raw : String(raw ?? '').split(',');
+  const days = [...new Set(list.map((d) => String(d).trim()).filter((d) => /^[1-7]$/.test(d)))].sort();
+  return days.join(',');
+}
+
 export function readScheduleInput(body) {
   const shiftStart = readTime(body.shift_start, 'Time in');
   const shiftEnd = readTime(body.shift_end, 'Time out');
@@ -226,16 +236,20 @@ export function readScheduleInput(body) {
   if (duration <= 0 || duration > 12) throw new ValidationError('The regular shift must be between 1 and 12 hours.');
   const graceMinutes = toInt(body.grace_minutes, 'Grace minutes');
   if (graceMinutes < 0 || graceMinutes > 120) throw new ValidationError('Grace minutes must be between 0 and 120.');
-  return { shift_start: shiftStart, shift_end: shiftEnd, grace_minutes: graceMinutes };
+  const workDays = body.work_days === undefined ? '1,2,3,4,5,6' : normalizeWorkDays(body.work_days);
+  if (!workDays) throw new ValidationError('Select at least one active workday.');
+  return { shift_start: shiftStart, shift_end: shiftEnd, grace_minutes: graceMinutes, work_days: workDays };
 }
 
 export function scheduleView(rules) {
   return {
     tab: 'schedule',
+    day_choices: DAY_CHOICES,
     s: {
       shift_start: hhmm(rules.shift_start),
       shift_end: hhmm(rules.shift_end),
       grace_minutes: Number(rules.grace),
+      work_days: [...workdays(rules)],
     },
   };
 }

@@ -570,12 +570,14 @@ $$;
 -- calculated shift length in hours. There is only ever one settings row
 -- (setting_id = 1).
 -- ---------------------------------------------------------------------
+DROP FUNCTION IF EXISTS thefad.fn_get_shift_setting();
 CREATE OR REPLACE FUNCTION thefad.fn_get_shift_setting(
 ) RETURNS TABLE(
     shift_start time without time zone,
     shift_end time without time zone,
     grace_minutes integer,
-    shift_hours numeric
+    shift_hours numeric,
+    work_days character varying
 )
     LANGUAGE plpgsql STABLE
     SET search_path TO 'thefad', 'public', 'pg_temp'
@@ -584,25 +586,30 @@ CREATE OR REPLACE FUNCTION thefad.fn_get_shift_setting(
 BEGIN
     RETURN QUERY
     SELECT s.shift_start, s.shift_end, s.grace_minutes,
-           round(EXTRACT(EPOCH FROM (s.shift_end - s.shift_start)) / 3600.0, 2)
+           round(EXTRACT(EPOCH FROM (s.shift_end - s.shift_start)) / 3600.0, 2),
+           s.work_days
       FROM thefad.shift_setting s WHERE s.setting_id = 1;
 END;
 $$;
 
 -- ---------------------------------------------------------------------
 -- sp_save_shift_setting   [supporting]
--- Saves the store-wide shift start, end and grace period. The shift must be
--- 1 to 12 hours long and grace 0 to 120 minutes. Inserts or updates the
--- single settings row (setting_id = 1).
+-- Saves the store-wide shift start, end, grace period and active workdays.
+-- The shift must be 1 to 12 hours long and grace 0 to 120 minutes.
+-- Inserts or updates the single settings row (setting_id = 1).
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_save_shift_setting(time without time zone, time without time zone, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_save_shift_setting(
     IN p_shift_start time without time zone,
     IN p_shift_end time without time zone,
-    IN p_grace_minutes integer
+    IN p_grace_minutes integer,
+    IN p_work_days character varying DEFAULT '1,2,3,4,5,6'
 )
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
+DECLARE
+    v_days VARCHAR;
 BEGIN
     IF p_shift_start IS NULL OR p_shift_end IS NULL THEN
         RAISE EXCEPTION 'Enter the shift time in and time out.';
@@ -616,11 +623,19 @@ BEGIN
     IF p_grace_minutes IS NULL OR p_grace_minutes NOT BETWEEN 0 AND 120 THEN
         RAISE EXCEPTION 'Grace period must be between 0 and 120 minutes.';
     END IF;
-    INSERT INTO thefad.shift_setting (setting_id, shift_start, shift_end, grace_minutes, updated_at)
-    VALUES (1, p_shift_start, p_shift_end, p_grace_minutes, LOCALTIMESTAMP(0))
+    SELECT string_agg(DISTINCT d::text, ',' ORDER BY d::text) INTO v_days
+      FROM unnest(string_to_array(COALESCE(p_work_days, ''), ',')) AS raw(val)
+      JOIN LATERAL (SELECT trim(raw.val) AS t) s ON TRUE
+      JOIN LATERAL (SELECT s.t::int AS d) p ON s.t ~ '^[1-7]$';
+    IF v_days IS NULL OR length(v_days) = 0 THEN
+        RAISE EXCEPTION 'Select at least one active workday.';
+    END IF;
+    INSERT INTO thefad.shift_setting (setting_id, shift_start, shift_end, grace_minutes, work_days, updated_at)
+    VALUES (1, p_shift_start, p_shift_end, p_grace_minutes, v_days, LOCALTIMESTAMP(0))
     ON CONFLICT (setting_id) DO UPDATE
        SET shift_start = EXCLUDED.shift_start, shift_end = EXCLUDED.shift_end,
-           grace_minutes = EXCLUDED.grace_minutes, updated_at = EXCLUDED.updated_at;
+           grace_minutes = EXCLUDED.grace_minutes, work_days = EXCLUDED.work_days,
+           updated_at = EXCLUDED.updated_at;
 END;
 $$;
 
@@ -911,11 +926,12 @@ CREATE OR REPLACE FUNCTION thefad.fn_staff_access(
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
-DECLARE v_now TIMESTAMP := LOCALTIMESTAMP(0); v_start TIMESTAMP; v_end TIMESTAMP; v_work BOOLEAN;
+DECLARE v_now TIMESTAMP := LOCALTIMESTAMP(0); v_start TIMESTAMP; v_end TIMESTAMP; v_days TEXT; v_work BOOLEAN;
 BEGIN
     PERFORM fn_close_expired_shifts();
-    SELECT v_now::date + s.shift_start, v_now::date + s.shift_end INTO v_start, v_end FROM shift_setting s WHERE setting_id = 1;
-    v_work := EXTRACT(ISODOW FROM v_now) IN (1,2,3,4,5,6);
+    SELECT v_now::date + s.shift_start, v_now::date + s.shift_end, COALESCE(NULLIF(s.work_days, ''), '1,2,3,4,5,6')
+      INTO v_start, v_end, v_days FROM shift_setting s WHERE setting_id = 1;
+    v_work := EXTRACT(ISODOW FROM v_now)::int = ANY (string_to_array(v_days, ',')::int[]);
     RETURN QUERY SELECT u.is_active,
       u.is_active AND (
         u.user_type = 'AD'
@@ -1005,9 +1021,15 @@ CREATE OR REPLACE FUNCTION thefad.fn_permit_window_guard(
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
+DECLARE
+    v_days  TEXT;
+    v_start TIME;
+    v_end   TIME;
 BEGIN
-    IF EXTRACT(ISODOW FROM NEW.work_date) IN (1,2,3,4,5,6) AND NEW.start_time < (SELECT shift_end FROM shift_setting WHERE setting_id=1)
-      AND NEW.end_time > (SELECT shift_start FROM shift_setting WHERE setting_id=1) THEN
+    SELECT shift_start, shift_end, COALESCE(NULLIF(work_days, ''), '1,2,3,4,5,6')
+      INTO v_start, v_end, v_days FROM shift_setting WHERE setting_id = 1;
+    IF EXTRACT(ISODOW FROM NEW.work_date)::int = ANY (string_to_array(v_days, ',')::int[])
+      AND NEW.start_time < v_end AND NEW.end_time > v_start THEN
         RAISE EXCEPTION 'Overtime cannot overlap the regular shift.';
     END IF;
     RETURN NEW;

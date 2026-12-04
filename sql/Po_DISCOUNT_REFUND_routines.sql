@@ -34,6 +34,7 @@
 -- discount ID.
 -- ---------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS thefad.sp_create_discount(character varying, integer, date, date, character varying, integer, integer);
+DROP PROCEDURE IF EXISTS thefad.sp_create_discount(character varying, integer, date, date, character varying, integer, integer, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_create_discount(
     IN p_name character varying,
     IN p_percent integer,
@@ -41,6 +42,7 @@ CREATE OR REPLACE PROCEDURE thefad.sp_create_discount(
     IN p_end date,
     IN p_scope character varying,
     IN p_product_id integer,
+    IN p_category_id integer,
     INOUT p_discount_id integer
 )
     LANGUAGE plpgsql
@@ -51,9 +53,9 @@ BEGIN
     IF COALESCE(length(trim(p_name)),0)=0 THEN RAISE EXCEPTION 'Promo name is required.'; END IF;
     IF p_percent IS NULL OR p_percent NOT BETWEEN 1 AND 99 THEN RAISE EXCEPTION 'Discount must be 1–99 percent.'; END IF;
     IF p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN RAISE EXCEPTION 'Choose a valid date range.'; END IF;
-    IF p_scope IS NULL OR p_scope NOT IN ('NONE','STORE','PRODUCT') THEN RAISE EXCEPTION 'Choose a valid promo scope.'; END IF;
+    IF p_scope IS NULL OR p_scope NOT IN ('NONE','STORE','PRODUCT','CATEGORY') THEN RAISE EXCEPTION 'Choose a valid promo scope.'; END IF;
     INSERT INTO discount(discount_name,discount_percentage,start_date,end_date) VALUES(trim(p_name),p_percent,p_start,p_end) RETURNING discount_id INTO p_discount_id;
-    IF p_scope <> 'NONE' THEN CALL sp_apply_discount(p_discount_id,p_scope,p_product_id,v_applied); END IF;
+    IF p_scope <> 'NONE' THEN CALL sp_apply_discount(p_discount_id,p_scope,p_product_id,p_category_id,v_applied); END IF;
 END;
 $$;
 
@@ -369,10 +371,13 @@ $$;
 -- variant of the chosen product (same name and category); STORE applies to
 -- everything. Returns the number of rows updated.
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_apply_discount(integer, character varying, integer, integer);
+DROP PROCEDURE IF EXISTS thefad.sp_apply_discount(integer, character varying, integer, integer, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_apply_discount(
     IN p_discount_id integer,
     IN p_scope character varying,
     IN p_product_id integer,
+    IN p_category_id integer,
     INOUT p_products_updated integer
 )
     LANGUAGE plpgsql
@@ -404,12 +409,20 @@ BEGIN
            SET discount_id = v_d.discount_id,
                current_price = GREATEST(0.01, ROUND(base_price * (100 - v_d.discount_percentage) / 100.0, 2))
          WHERE product_name = v_name AND category_id = v_cat;
+    ELSIF v_scope = 'CATEGORY' THEN
+        IF p_category_id IS NULL OR NOT EXISTS (SELECT 1 FROM thefad.category WHERE category_id = p_category_id) THEN
+            RAISE EXCEPTION 'Choose a valid category.';
+        END IF;
+        UPDATE thefad.product
+           SET discount_id = v_d.discount_id,
+               current_price = GREATEST(0.01, ROUND(base_price * (100 - v_d.discount_percentage) / 100.0, 2))
+         WHERE category_id = p_category_id;
     ELSIF v_scope = 'STORE' THEN
         UPDATE thefad.product
            SET discount_id = v_d.discount_id,
                current_price = GREATEST(0.01, ROUND(base_price * (100 - v_d.discount_percentage) / 100.0, 2));
     ELSE
-        RAISE EXCEPTION 'Choose one product or the whole store.';
+        RAISE EXCEPTION 'Choose one product, one category, or the whole store.';
     END IF;
     GET DIAGNOSTICS p_products_updated = ROW_COUNT;
 END;

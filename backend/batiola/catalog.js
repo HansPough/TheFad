@@ -161,6 +161,7 @@ export default function register(router) {
     return renderPage(req, res, 'product.html', {
       item,
       category: categories.find((c) => c.category_id === item.category_id)?.category_name || '',
+      from_cat: optionalId(req.query.from_cat),
       colors,
       selected,
       variants: shown,
