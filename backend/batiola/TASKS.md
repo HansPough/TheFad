@@ -11,9 +11,9 @@
 - `templates/admin/products.html`, `admin/product_form.html`, `admin/product_photos.html`, `admin/categories.html`
 
 ## Done when
-- [ ] Storefront lists active products with search, category, in-stock and sort working.
-- [ ] Product page shows colour choices, sizes, stock and gallery.
-- [ ] Admin can create/edit products, add variants, upload/remove/cover photos.
-- [ ] Categories can be created, renamed, reordered and deleted.
-- [ ] Errors flash the database message; every POST form keeps `_csrf`.
-- [ ] No shortcut: use `db.callFunction` / `callProcedure` only.
+- [x] Storefront lists active products with search, category, in-stock and sort working.
+- [x] Product page shows colour choices, sizes, stock and gallery.
+- [x] Admin can create/edit products, add variants, upload/remove/cover photos.
+- [x] Categories can be created, renamed, reordered and deleted.
+- [x] Errors flash the database message; every POST form keeps `_csrf`.
+- [x] No shortcut: use `db.callFunction` / `callProcedure` only.

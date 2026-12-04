@@ -10,8 +10,8 @@
 - `templates/_movements.html` (shared partial)
 
 ## Done when
-- [ ] Stock list filters by search, low-stock-only, category and threshold.
-- [ ] History shows stock-in, stock-out and stock count rows with who did it and when.
-- [ ] A product page shows its movements and offers in/out/count.
-- [ ] Each move calls the right routine and flashes the new balance.
-- [ ] Quantity is validated before calling the database; every row is logged by the routine.
+- [x] Stock list filters by search, low-stock-only, category and threshold.
+- [x] History shows stock-in, stock-out and stock count rows with who did it and when.
+- [x] A product page shows its movements and offers in/out/count.
+- [x] Each move calls the right routine and flashes the new balance.
+- [x] Quantity is validated before calling the database; every row is logged by the routine.

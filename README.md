@@ -15,10 +15,9 @@ directory currently contains a base setup and separately maintained routine file
 review their install order with the group before applying them. Do not run seed or setup SQL against
 a database with data you need to keep.
 
-## 2. Run the starter
+## 2. Run the app
 
 ```powershell
-cd starter
 copy .env.example .env     # then edit DATABASE_URL / SECRET_KEY
 npm install
 npm start
@@ -53,8 +52,8 @@ node --test tests/attendance-service.js tests/audit-format.test.js
 ## 3. Where everything lives
 
 ```
-starter/
-├── app.js, run.js, config.js, db.js, render.js, ...   provided infrastructure
+TheFad/
+├── app.js, run.js, config.js, db.js, render.js, ...   app infrastructure
 ├── templates/     HTML screens (provided)
 ├── static/        CSS + browser JS (provided)
 ├── sql/           database schema, routines, seed (provided)

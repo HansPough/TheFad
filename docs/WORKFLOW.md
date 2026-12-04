@@ -3,7 +3,6 @@
 ## 1. First run
 
 ```powershell
-cd starter
 copy .env.example .env
 npm install
 npm start

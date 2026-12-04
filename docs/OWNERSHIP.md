@@ -61,9 +61,8 @@ Rules when two people touch one entity:
 | File | Rule |
 |---|---|
 | `backend/index.js`, `backend/router.js` | Nobody edits. Route files are already registered. |
-| `backend/shared/auth.js` | Provided. Only change `HOME` back to `/attendance/` when attendance gating is ready — announce it first. |
+| `backend/shared/auth.js` | Provided. `HOME` is `/dashboard` (team decision). |
 | `backend/shared/access.js` | Decembrano only (shift gating). |
-| `backend/shared/stub.js`, `templates/todo.html` | Provided helper; leave alone. |
 | `db.js`, `app.js`, `config.js`, `render.js`, `menu.js`, `urls.js` | Provided. Ask the lead before changing. |
 | `sql/` | Provided. Do not change the routines; call them. |
 | `templates/_macros.html`, `base.html`, shared partials | Lead only. |

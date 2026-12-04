@@ -15,8 +15,8 @@
 - `templates/audit.html`
 
 ## Done when
-- [ ] A promo can be created, applied to selected products, viewed, ended and deleted when unused.
-- [ ] The staff promos page shows only active promos; expired ones disappear.
-- [ ] Refund report filters by date; an order shows its items and how many are still refundable.
-- [ ] Processing a refund records it and returns stock (database routine does the work).
-- [ ] Audit page filters by date, actor, entity and action.
+- [x] A promo can be created, applied to selected products, viewed, ended and deleted when unused.
+- [x] The staff promos page shows only active promos; expired ones disappear.
+- [x] Refund report filters by date; an order shows its items and how many are still refundable.
+- [x] Processing a refund records it and returns stock (database routine does the work).
+- [x] Audit page filters by date, actor, entity and action.

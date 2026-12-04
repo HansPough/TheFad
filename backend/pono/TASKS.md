@@ -11,9 +11,9 @@
 - `templates/orders.html`, `templates/order_detail.html`
 
 ## Done when
-- [ ] POS lists products with stock, search and category filter; out-of-stock items cannot be added.
-- [ ] Cart quantities are capped at available stock; clear works.
-- [ ] Checkout calls `sp_create_sale` once, clears the cart and opens the receipt.
-- [ ] Orders filter by date and status; the total ignores cancelled/refunded orders.
-- [ ] Receipt shows every sale item with quantity, unit price and discount.
-- [ ] Status moves between Pending, Out_for_Delivery, Completed and Cancelled.
+- [x] POS lists products with stock, search and category filter; out-of-stock items cannot be added.
+- [x] Cart quantities are capped at available stock; clear works.
+- [x] Checkout calls `sp_create_sale` once, clears the cart and opens the receipt.
+- [x] Orders filter by date and status; the total ignores cancelled/refunded orders.
+- [x] Receipt shows every sale item with quantity, unit price and discount.
+- [x] Status moves between Pending, Out_for_Delivery, Completed and Cancelled.

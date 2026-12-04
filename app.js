@@ -85,7 +85,7 @@ function configureViews(app) {
  * Everything is optional and defaults to the real system, so `createApp()` is unchanged for the
  * team. `preview/preview.js` passes the options to run the same shell against sample data:
  *
- *   register      replaces backend/index.js (preview registers sample screens instead of the stubs)
+ *   register      replaces backend/index.js (preview registers sample screens instead of the real routers)
  *   staticOverlay a folder served from /static before the real one (preview overrides one script)
  *   beforeRoutes  middleware registered after the session and before the routes (demo sign-in)
  *   approval      the POST approval guard; null turns the PIN check off (preview only)

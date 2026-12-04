@@ -259,7 +259,7 @@ Toolbar: From, To, Staff username, Record, Action, Filter, Reset.
 
 ### Entry points
 - `/` public shop, `/login` staff sign-in, `/staff` shortcut to Attendance.
-- After sign-in every role lands on **Attendance**.
+- After sign-in every role lands on the **Dashboard**.
 
 ### Shift gate
 Until a shift is running only Attendance opens; other pages redirect back and the sidebar shows Attendance
