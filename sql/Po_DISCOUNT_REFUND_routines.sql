@@ -62,7 +62,8 @@ $$;
 -- ---------------------------------------------------------------------
 -- sp_update_discount   [main]
 -- Edits a promo or ends it now. Returns how many products were updated
--- (p_updated).
+-- (p_updated). Ending a promo keeps its product links, so editing the
+-- dates later restores the same coverage.
 -- ---------------------------------------------------------------------
 DROP PROCEDURE IF EXISTS thefad.sp_update_discount(integer, character varying, integer, date, date, boolean, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_update_discount(
@@ -84,14 +85,17 @@ BEGIN
     IF p_end_now THEN
         -- end_date is inclusive; yesterday ends an active promo immediately.
         UPDATE discount SET end_date=GREATEST(start_date,CURRENT_DATE-1) WHERE discount_id=p_discount_id;
-        UPDATE product SET current_price=base_price,discount_id=NULL WHERE discount_id=p_discount_id;
+        -- Keep the links (unlike the old unlink behaviour) so editing the dates later restores coverage.
+        UPDATE product SET current_price=base_price WHERE discount_id=p_discount_id;
         -- For future campaigns, move the entire interval to yesterday to ensure it cannot reactivate.
         IF v_d.start_date >= CURRENT_DATE THEN UPDATE discount SET start_date=CURRENT_DATE-1,end_date=CURRENT_DATE-1 WHERE discount_id=p_discount_id; END IF;
     ELSE
         IF COALESCE(length(trim(p_name)),0)=0 OR p_percent IS NULL OR p_percent NOT BETWEEN 1 AND 99
            OR p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN RAISE EXCEPTION 'Enter a name, 1–99 percent, and a valid date range.'; END IF;
         UPDATE discount SET discount_name=trim(p_name),discount_percentage=p_percent,start_date=p_start,end_date=p_end WHERE discount_id=p_discount_id;
-        UPDATE product SET current_price=CASE WHEN CURRENT_DATE BETWEEN p_start AND p_end THEN round(base_price*(1-p_percent/100.0),2) ELSE base_price END WHERE discount_id=p_discount_id;
+        UPDATE product SET current_price=CASE WHEN p_end < CURRENT_DATE THEN base_price
+                                              ELSE GREATEST(0.01, round(base_price*(1-p_percent/100.0),2)) END
+         WHERE discount_id=p_discount_id;
     END IF;
     GET DIAGNOSTICS p_updated=ROW_COUNT;
 END;
@@ -393,8 +397,8 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Promo not found.';
     END IF;
-    IF CURRENT_DATE NOT BETWEEN v_d.start_date AND v_d.end_date THEN
-        RAISE EXCEPTION 'This promo is not running today, so it cannot be applied to products.';
+    IF v_d.end_date < CURRENT_DATE THEN
+        RAISE EXCEPTION 'This promo has already ended, so it cannot be applied to products.';
     END IF;
     IF v_d.discount_percentage >= 100 THEN
         RAISE EXCEPTION 'A 100 percent promo would make the price zero.';
@@ -455,8 +459,9 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- sp_expire_promos   [supporting]
--- Housekeeping. Unlinks every product whose promo ended before today and
--- resets its price to base price. Returns the number of rows cleared.
+-- Housekeeping. Resets the price of every product whose promo ended before
+-- today back to base price, but keeps the promo link so editing the promo's
+-- dates later restores its coverage. Returns the number of rows cleared.
 -- Nothing in this file schedules it, so something outside the database has
 -- to call it.
 -- ---------------------------------------------------------------------
@@ -468,7 +473,7 @@ CREATE OR REPLACE PROCEDURE thefad.sp_expire_promos(
     AS $$
 BEGIN
     UPDATE thefad.product p
-       SET discount_id = NULL, current_price = p.base_price
+       SET current_price = p.base_price
       FROM thefad.discount d
      WHERE d.discount_id = p.discount_id AND d.end_date < CURRENT_DATE;
     GET DIAGNOSTICS p_cleared = ROW_COUNT;

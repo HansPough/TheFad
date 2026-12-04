@@ -14,8 +14,9 @@ export const config = {
   // Product photos live in the database; refuse bigger uploads before buffering them.
   maxContentLength: 26 * 1024 * 1024,
 
-  // Prototype only: unlock navigation so every page opens without an active shift.
-  navUnlocked: (process.env.NAV_UNLOCKED || 'false').toLowerCase() === 'true',
+  // Demo only: let signed-in staff open every page without an active shift.
+  demoMode: (process.env.DEMO_MODE || 'false').toLowerCase() === 'true',
+
   // Testing only: auto-sign-in as a staff username (e.g. admin or cashier1) when no session exists.
   devAutoLogin: String(process.env.DEV_AUTO_LOGIN || '').trim(),
 

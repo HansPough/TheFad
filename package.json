@@ -10,7 +10,8 @@
     "dev": "node --watch run.js",
     "preview": "node preview/preview.js",
     "preview:fixtures": "node preview/build-fixtures.mjs",
-    "test": "node --test tests/"
+    "seed:photos": "node scripts/seed-product-photos.mjs",
+    "test": "node --test"
   },
   "engines": {
     "node": ">=20"

@@ -3,19 +3,14 @@ import { flash } from '../../flash.js';
 import { renderPage } from '../../render.js';
 import { loginRequired } from '../shared/auth.js';
 import { toInt } from '../../utils.js';
+import { addDays, isoDate, shopNow } from '../../time.js';
 
 const ORDER_STATUSES = ['Pending', 'Out_for_Delivery', 'Completed', 'Cancelled'];
 const NON_SALE_STATUSES = new Set(['Cancelled', 'Refunded']);
 
-function isoDate(d) {
-  return d.toISOString().slice(0, 10);
-}
-
 function defaultRange() {
-  const end = new Date();
-  const start = new Date();
-  start.setDate(start.getDate() - 30);
-  return { start: isoDate(start), end: isoDate(end) };
+  const end = shopNow();
+  return { start: isoDate(addDays(end, -30)), end: isoDate(end) };
 }
 
 export default function register(router) {
@@ -32,7 +27,6 @@ export default function register(router) {
       flash(req, 'error', error.message);
     }
     
-    // fixed: order_status instead of status
     const total = rows
       .filter((o) => !NON_SALE_STATUSES.has(o.order_status))
       .reduce((sum, o) => sum + Number(o.total_amount ?? 0), 0);
@@ -95,7 +89,6 @@ export default function register(router) {
     const riderContact = String(req.body.rider_contact || '').trim() || null;
 
     try {
-      // fixed: Removed the 6th 'null' argument, this procedure has NO INOUT
       await db.callProcedure(
         'sp_update_order_status',
         req.session.user_id,

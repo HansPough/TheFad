@@ -3,6 +3,7 @@
 --
 --  Run AFTER sql/thefad_setup.sql on an EMPTY database, once.
 --  Runs inside a single transaction; if anything fails, nothing is saved.
+--  Then run `npm run seed:photos` to attach the sample product images.
 --
 --  DEMO LOGINS (testing/demo only):
 --      admin      /  Admin@12345      (Management PIN: 123456)

@@ -57,8 +57,8 @@
       {% for c in categories %}<option value="{{ c.category_id }}" {{ 'selected' if promo.category_id|string == c.category_id|string }}>{{ c.category_name }} ({{ c.product_count }})</option>{% endfor %}
     </select>
   </div>
-  {% elif promo.status == 'Active' %}
-  <p class="muted small">Apply this active promo to a product, a category, or the whole store. Save changes to the promo details first.</p>
+  {% elif promo.status != 'Ended' %}
+  <p class="muted small">Apply this promo to a product, a category, or the whole store.</p>
   <form id="promo-apply-form" method="post" action="{{ url_for('admin_promos.apply', {discount_id: discount_id}) }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
     <div class="field"><label for="apply-scope">Apply to</label>
@@ -75,7 +75,7 @@
     <button class="btn" type="submit">Apply promo</button>
   </form>
   {% else %}
-  <p class="muted small">Products can be added when this promo is active.</p>
+  <p class="muted small">This promo has ended. Change the end date to reopen it; products already on it are kept.</p>
   {% endif %}
 </aside></div>
 

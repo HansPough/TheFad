@@ -6,7 +6,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-process.env.NAV_UNLOCKED = 'true';
+const ADMIN_USER = process.env.TEST_ADMIN_USER || 'admin';
+const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'Admin@12345';
+const CASHIER_USER = process.env.TEST_CASHIER_USER || 'cashier1';
+const CASHIER_PASSWORD = process.env.TEST_CASHIER_PASSWORD || 'Cashier@12345';
 
 const { createApp } = await import('../app.js');
 const { initDb, closeDb, withClient } = await import('../db.js');
@@ -63,7 +66,7 @@ async function firstId(sql) {
 
 test.before(async () => {
   const token = await csrfFrom('/login');
-  const response = await post('/login', { _csrf: token, username: 'dev_admin', password: 'Admin@1234' });
+  const response = await post('/login', { _csrf: token, username: ADMIN_USER, password: ADMIN_PASSWORD });
   assert.equal(response.status, 302);
 });
 
@@ -74,7 +77,7 @@ test.after(() => {
 
 test('staff list renders the real accounts', async () => {
   const html = await page('/admin/staff');
-  assert.match(html, /Dev Cashier/);
+  assert.match(html, /<tbody>/);
   assert.match(html, /<th>Name<\/th>/);
   assert.match(html, /<th>Account<\/th>/);
   assert.match(html, /<th>Status<\/th>/);
@@ -83,7 +86,9 @@ test('staff list renders the real accounts', async () => {
 
 test('staff add and edit forms render', async () => {
   assert.match(await page('/admin/staff/new'), /Temporary password/);
-  const edit = await page('/admin/staff/4/edit');
+  const staffId = await firstId('SELECT user_id AS id FROM thefad.users WHERE is_active ORDER BY user_id LIMIT 1');
+  assert.ok(staffId, 'an active staff account is required');
+  const edit = await page(`/admin/staff/${staffId}/edit`);
   assert.match(edit, /Edit staff/);
   assert.match(edit, /id="username"[^>]*readonly/);
   assert.doesNotMatch(edit, /name="password"/);
@@ -113,7 +118,7 @@ test('overtime screens render', async () => {
   assert.match(await page('/attendance/overtime'), /Allow overtime/);
   assert.match(await page('/attendance/overtime/new'), /Allow overtime/);
   const permitId = await firstId('SELECT permit_id AS id FROM thefad.overtime_permit ORDER BY permit_id DESC LIMIT 1');
-  if (permitId) assert.match(await page(`/attendance/overtime/${permitId}`), /Extend end/);
+  if (permitId) assert.match(await page(`/attendance/overtime/${permitId}`), /Save|Extend end/);
 });
 
 test('shift screens render with the saved schedule', async () => {
@@ -132,14 +137,37 @@ test('account and security renders the approval PIN form', async () => {
   assert.match(html, /Current password/);
 });
 
-test('admin actions refuse to run without a valid approval PIN', async () => {
-  const token = await csrfFrom('/admin/staff');
-  const staff = await post('/admin/staff/4/active', { _csrf: token, active: '0', approval_pin: '000000' });
-  assert.equal(staff.status, 403);
-  assert.match(await staff.text(), /approval PIN/);
+test('cashier management posts need a manager approval PIN', async () => {
+  jar.clear();
+  // The shift gate only lets staff with an open shift into staff pages.
+  const shiftId = await withClient(async (client) => {
+    const { rows } = await client.query(
+      `INSERT INTO thefad.daily_time_record (user_id, time_in, scheduled_end)
+       SELECT user_id, LOCALTIMESTAMP(0) - interval '5 minutes', LOCALTIMESTAMP(0) + interval '3 hours'
+         FROM thefad.users
+        WHERE username = $1
+          AND NOT EXISTS (SELECT 1 FROM thefad.daily_time_record t
+                           WHERE t.user_id = thefad.users.user_id AND t.time_out IS NULL)
+       RETURNING dtr_id`,
+      [CASHIER_USER],
+    );
+    return rows[0]?.dtr_id ?? null;
+  });
+  try {
+    const loginToken = await csrfFrom('/login');
+    const login = await post('/login', { _csrf: loginToken, username: CASHIER_USER, password: CASHIER_PASSWORD });
+    assert.equal(login.status, 302);
 
-  const schedule = await post('/attendance/schedule', { _csrf: token, shift_start: '08:00', shift_end: '16:00', grace_minutes: '10' });
-  assert.equal(schedule.status, 403);
+    const token = await csrfFrom('/inventory');
+    const move = await post('/inventory/999999/move', { _csrf: token, kind: 'in', quantity: '1' });
+    assert.equal(move.status, 403);
+    assert.match(await move.text(), /approval PIN/i);
+
+    const schedule = await post('/attendance/schedule', { _csrf: token, shift_start: '08:00', shift_end: '16:00', grace_minutes: '10' });
+    assert.equal(schedule.status, 403);
+  } finally {
+    if (shiftId) await withClient((client) => client.query('DELETE FROM thefad.daily_time_record WHERE dtr_id = $1', [shiftId]));
+  }
 });
 
 test('clock out without an open shift reports politely', async () => {

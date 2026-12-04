@@ -61,7 +61,7 @@ export async function checkLogin(req, res) {
     return false;
   }
   if (access.user_type) req.session.user_type = access.user_type;
-  if (config.navUnlocked) access.allowed = true;               // demo navigation copy
+  if (config.demoMode) access.allowed = true;                  // demo: skip the clock-in gate
   req.staffAccess = access;
   if (!SIGN_IN_EXEMPT.has(req.endpoint) && !access.allowed) {
     flash(req, 'info', 'Clock in to a scheduled shift or approved overtime before using the staff system.');

@@ -438,6 +438,7 @@ $$;
 -- Checks an admin's management PIN, used for approval prompts. Finds the
 -- active admin (user_type AD) by username and compares the PIN with the
 -- stored bcrypt hash. Returns one row with verified = true or false.
+-- Five wrong PINs lock that admin's PIN for 5 minutes.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION thefad.fn_verify_management_pin(
     p_username text,
@@ -453,7 +454,20 @@ BEGIN
     SELECT user_id INTO v_user FROM users WHERE username=p_username AND is_active AND user_type='AD';
     SELECT * INTO v_pin FROM management_pin WHERE user_id=v_user;
     IF NOT FOUND THEN RETURN QUERY SELECT FALSE; RETURN; END IF;
-    RETURN QUERY SELECT COALESCE(v_pin.pin_hash = crypt(p_pin,v_pin.pin_hash),FALSE);
+    IF v_pin.locked_until IS NOT NULL AND v_pin.locked_until > LOCALTIMESTAMP THEN
+        RETURN QUERY SELECT FALSE; RETURN;
+    END IF;
+    IF COALESCE(v_pin.pin_hash = crypt(p_pin,v_pin.pin_hash),FALSE) THEN
+        UPDATE management_pin SET failed_attempts=0, locked_until=NULL WHERE user_id=v_user;
+        RETURN QUERY SELECT TRUE;
+    ELSE
+        UPDATE management_pin
+           SET failed_attempts=v_pin.failed_attempts+1,
+               locked_until=CASE WHEN v_pin.failed_attempts+1 >= 5
+                                 THEN LOCALTIMESTAMP + INTERVAL '5 minutes' END
+         WHERE user_id=v_user;
+        RETURN QUERY SELECT FALSE;
+    END IF;
 END;
 $$;
 

@@ -57,7 +57,6 @@ export function renderPage(req, res, view, locals = {}, status = 200) {
       endpoint: req.endpoint || '',
       args: req.query,
     },
-    config: { NAV_UNLOCKED: config.navUnlocked },
     url_for: urlFor,
   };
   return res.status(status).render(view, context);

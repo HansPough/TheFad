@@ -87,6 +87,7 @@ async function showPromoForm(req, res, discountId, overrides = {}, status = 200)
     products = productFamilies(rows);
     categories = cats;
     if (discountId) {
+      await db.callProcedure('sp_expire_promos', null);
       promo = await db.callFunctionOne('fn_get_discount', discountId);
       if (!promo) return missingPromo(req, res);
       const onPromo = await db.callFunction('fn_discount_products', discountId);
@@ -165,7 +166,7 @@ export default function register(router) {
   router.get('/admin/promos/new', 'admin_promos.new', roleRequired('AD'),
     (req, res) => showPromoForm(req, res, null));
 
-  // DB: sp_create_discount(...), sp_apply_discount(...)
+  // DB: sp_create_discount(...) — also links the chosen scope's products
   router.post('/admin/promos/new', 'admin_promos.new', roleRequired('AD'), async (req, res) => {
     let created;
     try {
@@ -173,11 +174,6 @@ export default function register(router) {
       created = await db.callProcedure(
         'sp_create_discount', form.name, form.percentage, form.start, form.end, form.scope, form.productId, form.categoryId, null,
       );
-      // Some database versions link only the chosen size/colour on create; apply the promo to the
-      // whole product family (or category / store) so the result matches the Apply action on the edit page.
-      if (form.scope !== 'NONE') {
-        await db.callProcedure('sp_apply_discount', created.p_discount_id, form.scope, form.productId, form.categoryId, null);
-      }
     } catch (error) {
       flash(req, 'error', error.message);
       if (created) return res.redirect(urlFor('admin_promos.view', { discount_id: created.p_discount_id }));
@@ -213,6 +209,7 @@ export default function register(router) {
     let promo;
     let linked = [];
     try {
+      await db.callProcedure('sp_expire_promos', null);
       promo = await db.callFunctionOne('fn_get_discount', discountId);
       if (!promo) return missingPromo(req, res);
       const rows = await db.callFunction('fn_list_products', null, null, true);

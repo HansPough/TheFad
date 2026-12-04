@@ -62,7 +62,7 @@ export default function register(router) {
       total: total,
       q,
       category: categoryId,
-      categories: categories // <-- Pass the real categories here
+      categories
     });
   });
 
@@ -96,7 +96,6 @@ export default function register(router) {
       return res.redirect('/pos');
     }
     
-    // fixed: database column is current_stock
     const stock = Number(product.current_stock ?? 0);
     if (!Number.isFinite(stock) || stock <= 0) {
       flash(req, 'error', `${product.display_name || product.product_name} is out of stock.`);
@@ -117,7 +116,7 @@ export default function register(router) {
     return res.redirect('/pos');
   });
 
-      // DB: fn_list_products — keep the cart quantity within stock
+  // DB: fn_list_products — keep the cart quantity within stock
   router.post('/pos/cart/update', 'pos.update', loginRequired, async (req, res) => {
     let productId;
     try {

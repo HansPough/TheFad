@@ -214,9 +214,6 @@ Toolbar: From, To, Staff username, Record, Action, Filter, Reset.
 - Product page: "← Back to shop", breadcrumb, image left, details right, "Order on Facebook".
 - Footer: brand, address + Plus Code, map, Facebook.
 
-### Prototype mode
-Same screens with a yellow banner: "Prototype copy — navigation is unlocked…". Nothing else changes.
-
 ---
 
 ## 5. Accessibility
@@ -266,7 +263,7 @@ Same screens with a yellow banner: "Prototype copy — navigation is unlocked…
 
 ### Shift gate
 Until a shift is running only Attendance opens; other pages redirect back and the sidebar shows Attendance
-alone. Prototype mode bypasses this gate.
+alone. Managing roles (admins) skip this gate.
 
 ### Sidebar map
 | Cashier | Manager |

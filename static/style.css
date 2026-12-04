@@ -54,7 +54,6 @@ code { background: #eceff3; padding: .1rem .35rem; border-radius: 4px; font-size
 .flash { padding: .75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem; border: 1px solid var(--line); background: #fff; }
 .flash.error { border-color: #f0b8b3; background: #fff4f3; color: var(--danger); }
 .flash.success { border-color: #b4e3d0; background: #f0faf5; color: var(--ok); }
-.proto-note { padding: .6rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem; border: 1px solid #f0d28a; background: #fff8e6; color: #6b4c00; font-size: .85rem; font-weight: 600; }
 
 /* ---------- brand ---------- */
 .brand { font-weight: 700; font-size: 1.3rem; letter-spacing: -.03em; text-decoration: none; color: inherit; display: inline-flex; align-items: center; gap: .25rem; }

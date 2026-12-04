@@ -269,11 +269,13 @@ BEGIN
            category_id   = p_category_id,
            base_price    = round(p_base_price, 2),
            description   = NULLIF(trim(p_description), ''),
-           -- keep the selling price in step with any promo running today
-           current_price = GREATEST(0.01, round(p_base_price * (100 - COALESCE(
-                              (SELECT d.discount_percentage FROM thefad.discount d
-                                WHERE d.discount_id = pr.discount_id
-                                  AND CURRENT_DATE BETWEEN d.start_date AND d.end_date), 0)) / 100.0, 2))
+           -- keep the promo price cache in step with any current or upcoming promo
+           current_price = COALESCE(
+                              GREATEST(0.01, round(p_base_price * (100 - (SELECT d.discount_percentage
+                                                                            FROM thefad.discount d
+                                                                           WHERE d.discount_id = pr.discount_id
+                                                                             AND d.end_date >= CURRENT_DATE)) / 100.0, 2)),
+                              round(p_base_price, 2))
      WHERE pr.product_id = p_product_id
         OR (COALESCE(p_apply_all, FALSE) AND pr.product_name = v_old_name AND pr.category_id = v_old_cat);
 END;

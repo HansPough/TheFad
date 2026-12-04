@@ -1,9 +1,13 @@
 /**
- * Starter smoke test: the shell runs, sign-in works, unimplemented screens answer 501.
- * Needs the database from sql/setup_all.sql. Run with: npm test
+ * Starter smoke test: the shell runs, sign-in works, and POS renders.
+ * Needs the database seeded by sql/thefad_demo_seed.sql. Run with: npm test
+ * Override the account with TEST_ADMIN_USER / TEST_ADMIN_PASSWORD.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
+
+const ADMIN_USER = process.env.TEST_ADMIN_USER || 'admin';
+const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'Admin@12345';
 
 const { createApp } = await import('../app.js');
 const { initDb, closeDb } = await import('../db.js');
@@ -67,7 +71,7 @@ test('the sign-in page renders', async () => {
 
 test('sign-in lands on the dashboard', async () => {
   const token = await csrfFrom('/login');
-  const response = await post('/login', { _csrf: token, username: 'dev_admin', password: 'Admin@1234' });
+  const response = await post('/login', { _csrf: token, username: ADMIN_USER, password: ADMIN_PASSWORD });
   assert.equal(response.status, 302);
   assert.equal(response.headers.get('location'), '/dashboard');
 });
@@ -77,10 +81,10 @@ test('the provided dashboard renders', async () => {
   assert.equal(response.status, 200);
 });
 
-test('unimplemented screens say who owns them', async () => {
+test('the point-of-sale screen renders', async () => {
   const response = await get('/pos/');
-  assert.equal(response.status, 501);
-  assert.match(await response.text(), /Pono/);
+  assert.equal(response.status, 200);
+  assert.match(await response.text(), /Point of sale/);
 });
 
 test('a POST without the CSRF token is rejected', async () => {

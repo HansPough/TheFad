@@ -24,9 +24,16 @@ npm install
 npm start
 ```
 
-Open <http://127.0.0.1:5000>. The sample sign-in credentials are `dev_admin / Admin@1234` and
-`dev_cashier / Cashier@1234`, but they work only when the matching accounts exist in the database.
-Do not assume a healthy database connection means the sample accounts have been seeded.
+Open <http://127.0.0.1:5000>. The demo seed creates `admin / Admin@12345` (management PIN `123456`) and
+cashiers `cashier1..3 / Cashier@12345`, but they work only when the seed has been applied to the
+database. Tests read `TEST_ADMIN_USER` / `TEST_ADMIN_PASSWORD` and default to `admin / Admin@12345`.
+
+For classroom demos, `DEMO_MODE=true` in `.env` lets signed-in staff open every page without an
+active shift (no banner is shown). Set it back to `false` for the normal clock-in gate.
+
+If the demo seed is loaded, `npm run seed:photos` attaches the sample images in
+`product-photo-samples/` (named `<product>-<color>.jpg`) to the matching products and every size of
+that colour. It skips products that already have photos; add `-- --replace` to refresh them.
 
 The route modules cover the public shop, POS and orders, inventory, products/categories, staff,
 attendance/overtime/scheduling, promotions, refunds, account security, and audit history. A usual

@@ -1354,7 +1354,20 @@ BEGIN
     SELECT user_id INTO v_user FROM users WHERE username=p_username AND is_active AND user_type='AD';
     SELECT * INTO v_pin FROM management_pin WHERE user_id=v_user;
     IF NOT FOUND THEN RETURN QUERY SELECT FALSE; RETURN; END IF;
-    RETURN QUERY SELECT COALESCE(v_pin.pin_hash = crypt(p_pin,v_pin.pin_hash),FALSE);
+    IF v_pin.locked_until IS NOT NULL AND v_pin.locked_until > LOCALTIMESTAMP THEN
+        RETURN QUERY SELECT FALSE; RETURN;
+    END IF;
+    IF COALESCE(v_pin.pin_hash = crypt(p_pin,v_pin.pin_hash),FALSE) THEN
+        UPDATE management_pin SET failed_attempts=0, locked_until=NULL WHERE user_id=v_user;
+        RETURN QUERY SELECT TRUE;
+    ELSE
+        UPDATE management_pin
+           SET failed_attempts=v_pin.failed_attempts+1,
+               locked_until=CASE WHEN v_pin.failed_attempts+1 >= 5
+                                 THEN LOCALTIMESTAMP + INTERVAL '5 minutes' END
+         WHERE user_id=v_user;
+        RETURN QUERY SELECT FALSE;
+    END IF;
 END;
 $$;
 
@@ -1529,8 +1542,8 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Promo not found.';
     END IF;
-    IF CURRENT_DATE NOT BETWEEN v_d.start_date AND v_d.end_date THEN
-        RAISE EXCEPTION 'This promo is not running today, so it cannot be applied to products.';
+    IF v_d.end_date < CURRENT_DATE THEN
+        RAISE EXCEPTION 'This promo has already ended, so it cannot be applied to products.';
     END IF;
     IF v_d.discount_percentage >= 100 THEN
         RAISE EXCEPTION 'A 100 percent promo would make the price zero.';
@@ -1944,7 +1957,7 @@ CREATE PROCEDURE thefad.sp_expire_promos(INOUT p_cleared integer)
     AS $$
 BEGIN
     UPDATE thefad.product p
-       SET discount_id = NULL, current_price = p.base_price
+       SET current_price = p.base_price
       FROM thefad.discount d
      WHERE d.discount_id = p.discount_id AND d.end_date < CURRENT_DATE;
     GET DIAGNOSTICS p_cleared = ROW_COUNT;
@@ -2343,14 +2356,17 @@ BEGIN
     IF p_end_now THEN
         -- end_date is inclusive; yesterday ends an active promo immediately.
         UPDATE discount SET end_date=GREATEST(start_date,CURRENT_DATE-1) WHERE discount_id=p_discount_id;
-        UPDATE product SET current_price=base_price,discount_id=NULL WHERE discount_id=p_discount_id;
+        -- Keep the links (unlike the old unlink behaviour) so editing the dates later restores coverage.
+        UPDATE product SET current_price=base_price WHERE discount_id=p_discount_id;
         -- For future campaigns, move the entire interval to yesterday to ensure it cannot reactivate.
         IF v_d.start_date >= CURRENT_DATE THEN UPDATE discount SET start_date=CURRENT_DATE-1,end_date=CURRENT_DATE-1 WHERE discount_id=p_discount_id; END IF;
     ELSE
         IF COALESCE(length(trim(p_name)),0)=0 OR p_percent IS NULL OR p_percent NOT BETWEEN 1 AND 99
            OR p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN RAISE EXCEPTION 'Enter a name, 1–99 percent, and a valid date range.'; END IF;
         UPDATE discount SET discount_name=trim(p_name),discount_percentage=p_percent,start_date=p_start,end_date=p_end WHERE discount_id=p_discount_id;
-        UPDATE product SET current_price=CASE WHEN CURRENT_DATE BETWEEN p_start AND p_end THEN round(base_price*(1-p_percent/100.0),2) ELSE base_price END WHERE discount_id=p_discount_id;
+        UPDATE product SET current_price=CASE WHEN p_end < CURRENT_DATE THEN base_price
+                                              ELSE GREATEST(0.01, round(base_price*(1-p_percent/100.0),2)) END
+         WHERE discount_id=p_discount_id;
     END IF;
     GET DIAGNOSTICS p_updated=ROW_COUNT;
 END;
@@ -2476,11 +2492,13 @@ BEGIN
            category_id   = p_category_id,
            base_price    = round(p_base_price, 2),
            description   = NULLIF(trim(p_description), ''),
-           -- keep the selling price in step with any promo running today
-           current_price = GREATEST(0.01, round(p_base_price * (100 - COALESCE(
-                              (SELECT d.discount_percentage FROM thefad.discount d
-                                WHERE d.discount_id = pr.discount_id
-                                  AND CURRENT_DATE BETWEEN d.start_date AND d.end_date), 0)) / 100.0, 2))
+           -- keep the promo price cache in step with any current or upcoming promo
+           current_price = COALESCE(
+                              GREATEST(0.01, round(p_base_price * (100 - (SELECT d.discount_percentage
+                                                                            FROM thefad.discount d
+                                                                           WHERE d.discount_id = pr.discount_id
+                                                                             AND d.end_date >= CURRENT_DATE)) / 100.0, 2)),
+                              round(p_base_price, 2))
      WHERE pr.product_id = p_product_id
         OR (COALESCE(p_apply_all, FALSE) AND pr.product_name = v_old_name AND pr.category_id = v_old_cat);
 END;

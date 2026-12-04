@@ -68,9 +68,6 @@
 </header>
 <main class="content public wrap">
 {% endif %}
-    {% if config.NAV_UNLOCKED %}
-    <div class="proto-note">Prototype copy — navigation is unlocked, so pages open without clocking in. Close it and use <code>node run.js</code> for the real system.</div>
-    {% endif %}
     {% for f in flashes %}
       <div class="flash {{ f.category }}" role="status">{{ f.message }}</div>
     {% endfor %}

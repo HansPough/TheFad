@@ -1,10 +1,11 @@
 /**
  * INVENTORY_LOGS — stock levels and movements. Owner: Rivera.
- * Cashiers may move stock too, so these routes use loginRequired, not roleRequired.
+ * Cashiers may open these pages; stock moves need a manager approval PIN.
  */
 import * as db from '../../db.js';
 import { flash } from '../../flash.js';
 import { renderPage } from '../../render.js';
+import { addDays, isoDate, shopNow, shopParts } from '../../time.js';
 import { lowStockDefault } from '../../rules.js';
 import { urlFor } from '../../urls.js';
 import { toInt, ValidationError } from '../../utils.js';
@@ -30,15 +31,17 @@ const DATE_RANGES = [
 const HISTORY_LIMIT = 1000;   // rows fetched for filtering and totals
 const PAGE_ROWS = 200;        // rows shown in the table
 
-/** YYYY-MM-DD start date for a date-range choice, or null for "all time". */
+/** YYYY-MM-DD shop-local start date for a date-range choice, or null for "all time". */
 function rangeStart(range) {
-  const d = new Date();
-  if (range === '7d') d.setDate(d.getDate() - 6);
-  else if (range === '30d') d.setDate(d.getDate() - 29);
-  else if (range === 'month') d.setDate(1);
-  else if (range !== 'today') return null;
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (range === 'all') return null;
+  const now = shopNow();
+  if (range === '7d') return isoDate(addDays(now, -6));
+  if (range === '30d') return isoDate(addDays(now, -29));
+  if (range === 'month') {
+    const p = shopParts(now);
+    return `${p.year}-${String(p.month + 1).padStart(2, '0')}-01`;
+  }
+  return isoDate(now);
 }
 
 /**
