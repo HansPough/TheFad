@@ -110,9 +110,8 @@ export default function register(router) {
   });
 
   router.post('/attendance/clock-in', 'attendance.clock_in', loginRequired, async (req, res) => {
-    const rules = await shiftRules(req);
     try {
-      await db.callProcedure('sp_clock_in', req.session.user_id, rules.shift_start, rules.grace, rules.max_hours, null);
+      await db.callProcedure('sp_clock_in', req.session.user_id, null);
       flash(req, 'success', 'Clocked in.');
     } catch (error) {
       flash(req, 'error', error.message);
@@ -121,9 +120,8 @@ export default function register(router) {
   });
 
   router.post('/attendance/clock-out', 'attendance.clock_out', loginRequired, async (req, res) => {
-    const rules = await shiftRules(req);
     try {
-      await db.callProcedure('sp_clock_out', req.session.user_id, rules.shift_hours, rules.max_hours, null, null);
+      await db.callProcedure('sp_clock_out', req.session.user_id, null, null);
       flash(req, 'success', 'Shift closed.');
     } catch (error) {
       flash(req, error.message.includes('automatically') ? 'info' : 'error', error.message);

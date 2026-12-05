@@ -194,12 +194,11 @@ $$;
 -- ---------------------------------------------------------------------
 -- sp_clock_in   [main]
 -- Staff clock-in for the regular shift. Returns the new time-record ID.
+-- Shift times come from shift_setting, so the caller only sends the user.
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_clock_in(integer, time without time zone, integer, numeric, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_clock_in(
     IN p_user_id integer,
-    IN p_shift_start time without time zone,
-    IN p_grace_minutes integer,
-    IN p_max_hours numeric,
     INOUT p_dtr_id integer
 )
     LANGUAGE plpgsql
@@ -225,10 +224,9 @@ $$;
 -- (fn_close_expired_shifts) and returns the ID of today's closed regular
 -- record.
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_clock_out(integer, numeric, numeric, timestamp without time zone, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_clock_out(
     IN p_user_id integer,
-    IN p_shift_hours numeric,
-    IN p_max_hours numeric,
     IN p_time_out timestamp without time zone,
     INOUT p_dtr_id integer
 )

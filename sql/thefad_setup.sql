@@ -1619,7 +1619,7 @@ $$;
 
 --
 
-CREATE PROCEDURE thefad.sp_clock_in(IN p_user_id integer, IN p_shift_start time without time zone, IN p_grace_minutes integer, IN p_max_hours numeric, INOUT p_dtr_id integer)
+CREATE PROCEDURE thefad.sp_clock_in(IN p_user_id integer, INOUT p_dtr_id integer)
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
@@ -1639,7 +1639,7 @@ $$;
 
 --
 
-CREATE PROCEDURE thefad.sp_clock_out(IN p_user_id integer, IN p_shift_hours numeric, IN p_max_hours numeric, IN p_time_out timestamp without time zone, INOUT p_dtr_id integer)
+CREATE PROCEDURE thefad.sp_clock_out(IN p_user_id integer, IN p_time_out timestamp without time zone, INOUT p_dtr_id integer)
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
