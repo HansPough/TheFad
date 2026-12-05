@@ -113,6 +113,76 @@ export async function callProcedure(name, ...args) {
   });
 }
 
+/**
+ * Replaces a user's password when the current one matches. The check and the write happen in one
+ * UPDATE so a wrong password can never change anything; crypt/gen_salt come from pgcrypto.
+ */
+export async function changePassword(userId, currentPassword, newPassword) {
+  return withClient(async (client) => {
+    const result = await client.query(
+      `UPDATE ${config.dbSchema}.users
+          SET password_hash = crypt($1, gen_salt('bf'))
+        WHERE user_id = $2
+          AND password_hash = crypt($3, password_hash)`,
+      [newPassword, userId, currentPassword],
+    );
+    return result.rowCount === 1;
+  });
+}
+
+/** Saves a staff member's own details. False when the username is already taken. */
+export async function updateAccount(userId, username, email, firstName, middleName, lastName) {
+  return withClient(async (client) => {
+    const taken = await client.query(
+      `SELECT 1 FROM ${config.dbSchema}.users
+        WHERE lower(username) = lower($1) AND user_id <> $2`,
+      [username, userId],
+    );
+    if (taken.rowCount) return false;
+    await client.query(
+      `UPDATE ${config.dbSchema}.users
+          SET username = $1, email = $2, first_name = $3,
+              middle_name = NULLIF(trim($4), ''), last_name = $5
+        WHERE user_id = $6`,
+      [username, email, firstName, middleName || '', lastName, userId],
+    );
+    return true;
+  });
+}
+
+/** The stored middle name ('' when none); the staff routines don't return this column. */
+export async function middleName(userId) {
+  return withClient(async (client) => {
+    const { rows } = await client.query(
+      `SELECT middle_name FROM ${config.dbSchema}.users WHERE user_id = $1`, [userId],
+    );
+    return rows[0]?.middle_name || '';
+  });
+}
+
+export async function updateMiddleName(userId, middleName) {
+  return withClient(async (client) => {
+    await client.query(
+      `UPDATE ${config.dbSchema}.users SET middle_name = NULLIF(trim($1), '') WHERE user_id = $2`,
+      [middleName || '', userId],
+    );
+  });
+}
+
+/** Renames one staff account. False when another account already uses that username. */
+export async function updateUsername(userId, username) {
+  return withClient(async (client) => {
+    const taken = await client.query(
+      `SELECT 1 FROM ${config.dbSchema}.users
+        WHERE lower(username) = lower($1) AND user_id <> $2`,
+      [username, userId],
+    );
+    if (taken.rowCount) return false;
+    await client.query(`UPDATE ${config.dbSchema}.users SET username = $1 WHERE user_id = $2`, [username, userId]);
+    return true;
+  });
+}
+
 export async function ping() {
   try {
     const rows = await callFunction('fn_login_user', '__health_check__', '__health_check__');

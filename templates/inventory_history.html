@@ -79,5 +79,13 @@
     </tbody>
   </table>
 </div>
-<p class="mv-foot">Showing {{ shown }} of {{ total }} items</p>
+<nav class="table-pagination" aria-label="Stock movement pages">
+  {% if page > 1 %}
+  <a class="btn btn-quiet" href="{{ url_for('inventory.history', {page: page - 1, q: q, category: category, type: type or '', range: range}) }}">Previous</a>
+  {% endif %}
+  <span>Page {{ page }} of {{ pages }} · {{ total }} movement{{ '' if total == 1 else 's' }}</span>
+  {% if page < pages %}
+  <a class="btn btn-quiet" href="{{ url_for('inventory.history', {page: page + 1, q: q, category: category, type: type or '', range: range}) }}">Next</a>
+  {% endif %}
+</nav>
 {% endblock %}

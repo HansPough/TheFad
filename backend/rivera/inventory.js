@@ -29,7 +29,7 @@ const DATE_RANGES = [
   { value: 'month', label: 'This month' },
 ];
 const HISTORY_LIMIT = 1000;   // rows fetched for filtering and totals
-const PAGE_ROWS = 200;        // rows shown in the table
+const PAGE_ROWS = 50;         // rows shown per page
 
 /** YYYY-MM-DD shop-local start date for a date-range choice, or null for "all time". */
 function rangeStart(range) {
@@ -132,6 +132,7 @@ export default function register(router) {
     const category = String(req.query.category || '').trim();
     const requested = String(req.query.type || '').trim().toUpperCase();
     const range = DATE_RANGES.some((r) => r.value === req.query.range) ? String(req.query.range) : 'all';
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     let type = null;
     if (requested) {
       if (MOVEMENT_TYPES.includes(requested)) type = requested;
@@ -175,9 +176,11 @@ export default function register(router) {
       flash(req, 'error', error.message);
     }
 
-    const rows = movements.slice(0, PAGE_ROWS);
+    const pages = Math.max(1, Math.ceil(movements.length / PAGE_ROWS));
+    const safePage = Math.min(page, pages);
+    const rows = movements.slice((safePage - 1) * PAGE_ROWS, safePage * PAGE_ROWS);
     return renderPage(req, res, 'inventory_history.html', {
-      rows, total: movements.length, shown: rows.length, stats,
+      rows, total: movements.length, shown: rows.length, page: safePage, pages, stats,
       q, category, categories, type, types: MOVEMENT_FILTERS, range, ranges: DATE_RANGES,
     });
   });

@@ -5,32 +5,62 @@
   <h1>Account &amp; security</h1>
   <a class="btn btn-quiet" href="{{ url_for('attendance.index') }}">My attendance</a>
 </div>
-{% if current_user.role_code == 'AD' %}
+
+{% if current_user.role_code != 'AD' %}
 <form class="form medium" method="post">
-  <h2 class="flush">Manager profile name</h2>
-  <p class="muted">Update the name shown in the app. Your manager role and sign-in username stay the same.</p>
+  <h2 class="flush">Account details</h2>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
-  <input type="hidden" name="action" value="update_name">
+  <input type="hidden" name="action" value="update_details">
   <div class="field-grid">
     <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" minlength="3" maxlength="50" value="{{ profile.username if profile else current_user.username }}" autocomplete="username" placeholder="e.g. maria.santos" required>
+    </div>
+    <div class="field">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" maxlength="255" value="{{ profile.email if profile else '' }}" autocomplete="email" placeholder="name@example.com" required>
+    </div>
+    <div class="field">
       <label for="first_name">First name</label>
-      <input id="first_name" name="first_name" maxlength="50" value="{{ profile.first_name if profile else '' }}" autocomplete="given-name" required>
+      <input id="first_name" name="first_name" maxlength="50" value="{{ profile.first_name if profile else '' }}" autocomplete="given-name" placeholder="First name" required>
+    </div>
+    <div class="field">
+      <label for="middle_name">Middle name</label>
+      <input id="middle_name" name="middle_name" maxlength="50" value="{{ profile.middle_name if profile else '' }}" autocomplete="additional-name" placeholder="Middle name">
     </div>
     <div class="field">
       <label for="last_name">Last name</label>
-      <input id="last_name" name="last_name" maxlength="50" value="{{ profile.last_name if profile else '' }}" autocomplete="family-name" required>
+      <input id="last_name" name="last_name" maxlength="50" value="{{ profile.last_name if profile else '' }}" autocomplete="family-name" placeholder="Last name" required>
     </div>
+  </div>
+  <div class="form-actions"><button class="btn" type="submit">Save details</button></div>
+</form>
+{% endif %}
+
+<form class="form medium" method="post">
+  <h2 class="flush">Password</h2>
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="action" value="change_password">
+  <div class="field-grid">
     <div class="field span-2">
       <label for="current_password">Current password</label>
       <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
     </div>
+    <div class="field">
+      <label for="new_password">New password</label>
+      <input id="new_password" name="new_password" type="password" autocomplete="new-password" minlength="8" required>
+    </div>
+    <div class="field">
+      <label for="confirm_password">Confirm new password</label>
+      <input id="confirm_password" name="confirm_password" type="password" autocomplete="new-password" minlength="8" required>
+    </div>
   </div>
-  <div class="form-actions"><button class="btn" type="submit">Save name</button></div>
+  <div class="form-actions"><button class="btn" type="submit">Update password</button></div>
 </form>
 
+{% if current_user.role_code == 'AD' %}
 <form class="form medium" method="post">
   <h2 class="flush">Manager approval PIN</h2>
-  <p class="muted">Use 6–12 digits. You will enter it to confirm management changes.</p>
   <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
   <input type="hidden" name="action" value="save_pin">
   <div class="field-grid">
@@ -49,5 +79,5 @@
   </div>
   <div class="form-actions"><button class="btn">Save PIN</button></div>
 </form>
-{% else %}<p>Ask a manager to update your staff account.</p>{% endif %}
+{% endif %}
 {% endblock %}

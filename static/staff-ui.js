@@ -73,10 +73,12 @@
     render();
   });
 
-  // File selections accumulate across picker openings. First photo is the cover.
+  // File selections accumulate across picker openings. The first file is only the
+  // cover when the product has no photos yet; uploads append after existing photos.
   const photos = document.querySelector('input[type="file"][name="photos"]');
   if (photos) {
     const gallery=document.createElement('div'); gallery.className='upload-previews'; photos.after(gallery);
+    const existing=document.querySelectorAll('.photo-grid .photo-item').length;
     let selected=[], urls=[];
     function redraw() {
       urls.forEach(url=>URL.revokeObjectURL(url)); urls=[]; gallery.replaceChildren();
@@ -84,7 +86,7 @@
       selected.forEach((file,i)=>{
         const card=document.createElement('div'), image=document.createElement('img'), remove=document.createElement('button'), label=document.createElement('span');
         const url=URL.createObjectURL(file); urls.push(url); image.src=url; image.alt=file.name;
-        label.textContent=i===0?'Cover':`Photo ${i+1}`; remove.type='button'; remove.className='btn btn-sm btn-quiet'; remove.textContent='Remove'; remove.setAttribute('aria-label',`Remove ${file.name}`);
+        label.textContent=(i===0 && existing===0)?'Cover':`Photo ${existing+i+1}`; remove.type='button'; remove.className='btn btn-sm btn-quiet'; remove.textContent='Remove'; remove.setAttribute('aria-label',`Remove ${file.name}`);
         remove.addEventListener('click',()=>{selected.splice(i,1);redraw();photos.dispatchEvent(new Event('input',{bubbles:true}));}); card.append(image,label,remove);gallery.append(card);
       });
       const cover=document.querySelector('#preview-cover'); if (cover) { cover.replaceChildren(); if (selected.length) {const img=document.createElement('img'); img.src=urls[0]; img.alt='Selected cover'; cover.append(img);} else cover.textContent='Choose a photo to preview your product'; }

@@ -11,6 +11,7 @@
     <strong>On shift since {{ open_row.time_in|dt }}</strong>
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="{{ st.pct }}"><span style="width: {{ st.pct }}%"></span></div>
     <p class="muted">{{ '%.1f'|format(st.worked) }} of {{ shift|int }} hours &middot; automatically closes at {{ st.opens_at.strftime('%I:%M %p') }}</p>
+    {% if station %}<p>Proceed to <strong>{{ station }}</strong></p>{% endif %}
   </div>
   <form method="post" action="{{ url_for('attendance.clock_out') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
@@ -22,6 +23,7 @@
   <div>
     <strong>{{ 'Shift done for today' if today_done else 'Off shift' }}</strong>
     {% if next_shift %}<p class="muted">Next shift: {{ next_shift.label }} &middot; {{ next_shift.start.strftime('%I:%M %p') }} &ndash; {{ next_shift.end.strftime('%I:%M %p') }}</p>{% endif %}
+    {% if station %}<p class="muted">Station: {{ station }}</p>{% endif %}
   </div>
   <form method="post" action="{{ url_for('attendance.clock_in') }}">
     <input type="hidden" name="_csrf" value="{{ csrf_token() }}">

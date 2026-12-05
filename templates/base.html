@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="icon" type="image/png" href="{{ url_for('static', {filename: 'favicon.png'}) }}">
-  <link rel="stylesheet" href="{{ url_for('static', {filename: 'style.css'}) }}?v=20261124">
+  <link rel="stylesheet" href="{{ url_for('static', {filename: 'style.css'}) }}?v=20261205">
 </head>
 {% set staff_layout = current_user and not public_page %}
 <body data-role="{{ current_user.role_code if current_user else '' }}" class="{{ 'staff' if staff_layout else 'public' }}">
@@ -32,10 +32,8 @@
     </nav>
     <div class="who">
       <div class="who-name">{{ current_user.name }}</div>
-      <div class="who-role">{{ current_user.role }}</div>
-      {% if current_user.role_code == 'AD' %}
+      <div class="who-role">{{ current_user.username }} &middot; {{ current_user.role }}</div>
       <a class="btn btn-sm btn-light account-link" href="{{ url_for('auth.account') }}">Account &amp; security</a>
-      {% endif %}
       <div class="who-actions">
         <a class="btn btn-sm btn-light" href="{{ url_for('catalog.index') }}" target="_blank" rel="noopener">View shop</a>
         <form method="post" action="{{ url_for('auth.logout') }}">
@@ -103,6 +101,7 @@
 </footer>
 {% endif %}
 {% if staff_layout %}{% include "_approval_modal.html" %}{% include "_form_approval_modal.html" %}{% endif %}
+<script src="{{ url_for('static', {filename: 'flash.js'}) }}" defer></script>
 <script src="{{ url_for('static', {filename: 'lightbox.js'}) }}" defer></script>
 <script src="{{ url_for('static', {filename: 'shop.js'}) }}" defer></script>
 <script src="{{ url_for('static', {filename: 'approval.js'}) }}" defer></script>

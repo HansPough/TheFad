@@ -98,7 +98,15 @@ export default function register(router) {
     } catch (error) {
       flash(req, 'error', error.message);
     }
-    return renderPage(req, res, 'attendance.html', attendanceView(rows, permits, rules, req.staffAccess, now));
+    let station = '';
+    try {
+      const me = await db.callFunctionOne('fn_get_staff', req.session.user_id);
+      station = String(me?.station || '').trim();
+    } catch { /* station is optional */ }
+    return renderPage(req, res, 'attendance.html', {
+      ...attendanceView(rows, permits, rules, req.staffAccess, now),
+      station,
+    });
   });
 
   router.post('/attendance/clock-in', 'attendance.clock_in', loginRequired, async (req, res) => {

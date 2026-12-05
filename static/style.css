@@ -51,7 +51,8 @@ code { background: #eceff3; padding: .1rem .35rem; border-radius: 4px; font-size
 .swatch.sm { width: 12px; height: 12px; } .swatch.md { width: 18px; height: 18px; } .swatch.lg { width: 28px; height: 28px; }
 .with-swatch { display: inline-flex; align-items: center; gap: .45rem; }
 .empty { color: var(--muted); padding: 1.5rem; border: 1px dashed var(--line-2); border-radius: var(--radius); background: #fff; text-align: center; }
-.flash { padding: .75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem; border: 1px solid var(--line); background: #fff; }
+.flash { padding: .75rem 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem; border: 1px solid var(--line); background: #fff; transition: opacity .3s ease, transform .3s ease; }
+.flash.is-leaving { opacity: 0; transform: translateY(-4px); }
 .flash.error { border-color: #f0b8b3; background: #fff4f3; color: var(--danger); }
 .flash.success { border-color: #b4e3d0; background: #f0faf5; color: var(--ok); }
 

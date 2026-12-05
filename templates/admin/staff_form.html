@@ -14,7 +14,7 @@
     <div class="staff-fields{{ ' editing' if editing }}">
       <div class="field">
         <label for="username">Username</label>
-        <input id="username" name="username" value="{{ person.username or '' }}" {{ 'readonly' if editing else 'required' }} autocomplete="off" placeholder="e.g. maria.santos">
+        <input id="username" name="username" value="{{ person.username or '' }}" minlength="3" maxlength="50" required autocomplete="off" placeholder="e.g. maria.santos">
       </div>
       <div class="field">
         <label for="email">Email</label>
@@ -23,6 +23,10 @@
       <div class="field">
         <label for="first_name">First name</label>
         <input id="first_name" name="first_name" value="{{ person.first_name or '' }}" maxlength="50" required placeholder="First name">
+      </div>
+      <div class="field">
+        <label for="middle_name">Middle name</label>
+        <input id="middle_name" name="middle_name" value="{{ person.middle_name or '' }}" maxlength="50" placeholder="Middle name">
       </div>
       <div class="field">
         <label for="last_name">Last name</label>

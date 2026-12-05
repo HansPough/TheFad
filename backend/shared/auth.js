@@ -91,6 +91,13 @@ export function roleRequired(...roles) {
 
 const safeNext = (target) => Boolean(target) && target.startsWith('/') && !target.startsWith('//') && !String(target).includes('\\');
 
+function readUsername(value) {
+  const username = String(value || '').trim();
+  if (username.length < 3) throw new Error('Username must be at least 3 characters.');
+  if (username.length > 50) throw new Error('Username cannot be longer than 50 characters.');
+  return username;
+}
+
 // Attendance (and its shift gate) is not built in the starter, so sign-in lands on the dashboard.
 const HOME = '/dashboard';
 
@@ -136,50 +143,64 @@ export default function register(router) {
     res.redirect('/login');
   });
 
-  router.get('/account', 'auth.account', loginRequired, (req, res) => {
-    if (req.session.user_type !== 'AD') {
-      return renderPage(req, res, 'error.html', {
-        code: 403, heading: 'You do not have access to this page',
-        message: 'This page is for managers. Ask a manager if you need access.',
-      }, 403);
-    }
-    return db.callFunctionOne('fn_get_staff', req.session.user_id).then((profile) => {
+  router.get('/account', 'auth.account', loginRequired, async (req, res) => {
+    try {
+      const profile = await db.callFunctionOne('fn_get_staff', req.session.user_id);
       if (!profile) return renderPage(req, res, 'unavailable.html', {}, 503);
+      profile.middle_name = await db.middleName(req.session.user_id);
       return renderPage(req, res, 'account.html', { profile });
-    }).catch((error) => {
+    } catch (error) {
       console.warn('Account profile could not be loaded:', error.message);
       return renderPage(req, res, 'unavailable.html', {}, 503);
-    });
+    }
   });
 
   router.post('/account', 'auth.account', loginRequired, async (req, res) => {
-    if (req.session.user_type !== 'AD') {
-      return renderPage(req, res, 'error.html', {
-        code: 403, heading: 'You do not have access to this page',
-        message: 'This page is for managers. Ask a manager if you need access.',
-      }, 403);
-    }
     let profile = null;
     try {
       profile = await db.callFunctionOne('fn_get_staff', req.session.user_id);
       if (!profile) throw new Error('Your account could not be found. Sign in again.');
 
-      if (String(req.body.action || '') === 'update_name') {
+      if (String(req.body.action || '') === 'change_password') {
+        const current = String(req.body.current_password || '');
+        const next = String(req.body.new_password || '');
+        if (next.length < 8) throw new Error('New password must be at least 8 characters.');
+        if (next !== String(req.body.confirm_password || '')) throw new Error('The new passwords do not match.');
+        if (next === current) throw new Error('Choose a password different from your current one.');
+        if (!await db.changePassword(req.session.user_id, current, next)) {
+          throw new Error('Your current password is incorrect.');
+        }
+        flash(req, 'success', 'Password updated. Use it the next time you sign in.');
+        return res.redirect('/account');
+      }
+
+      if (String(req.body.action || '') === 'update_details') {
+        const username = readUsername(req.body.username);
+        const email = String(req.body.email || '').trim();
         const firstName = String(req.body.first_name || '').trim();
+        const middleName = String(req.body.middle_name || '').trim();
         const lastName = String(req.body.last_name || '').trim();
-        const password = String(req.body.current_password || '');
-        if (!firstName || !lastName || firstName.length > 50 || lastName.length > 50) {
+        if (!email || email.length > 255 || !email.includes('@')) {
+          throw new Error('Enter a valid email address.');
+        }
+        if (!firstName || !lastName || firstName.length > 50 || lastName.length > 50
+          || middleName.length > 50) {
           throw new Error('Enter a first and last name (up to 50 characters each).');
         }
-        const verified = await db.callFunctionOne('fn_login_user', profile.username, password);
-        if (!verified || verified.user_type !== 'AD') throw new Error('Verify your current manager password.');
-        await db.callProcedure(
-          'sp_update_staff', profile.user_id, firstName, lastName, profile.user_type,
-          profile.email, profile.station, profile.hired_on,
-        );
+        if (!await db.updateAccount(profile.user_id, username, email, firstName, middleName, lastName)) {
+          throw new Error('That username is already in use.');
+        }
+        req.session.username = username;
         req.session.display_name = `${firstName} ${lastName}`.trim();
-        flash(req, 'success', 'Manager profile name updated.');
+        flash(req, 'success', 'Account updated.');
         return res.redirect('/account');
+      }
+
+      if (req.session.user_type !== 'AD') {
+        return renderPage(req, res, 'error.html', {
+          code: 403, heading: 'You do not have access to this page',
+          message: 'This page is for managers. Ask a manager if you need access.',
+        }, 403);
       }
 
       if (String(req.body.action || 'save_pin') !== 'save_pin') throw new Error('Choose an account action and try again.');

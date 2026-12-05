@@ -26,8 +26,9 @@ function readHireDate(value) {
 
 function readStaff(body, editing) {
   const username = readText(body.username, 'Username', 50);
-  if (!editing && username.length < 3) throw new ValidationError('Username must be at least 3 characters.');
+  if (username.length < 3) throw new ValidationError('Username must be at least 3 characters.');
   const firstName = readText(body.first_name, 'First name', 50);
+  const middleName = readText(body.middle_name, 'Middle name', 50, { required: false }) || null;
   const lastName = readText(body.last_name, 'Last name', 50);
   const email = readText(body.email, 'Email', 255);
   if (!email.includes('@')) throw new ValidationError('Enter a valid email address.');
@@ -37,7 +38,7 @@ function readStaff(body, editing) {
   const hiredOn = readHireDate(body.hired_on);
   const password = editing ? null : String(body.password || '');
   if (!editing && password.length < 8) throw new ValidationError('Temporary password must be at least 8 characters.');
-  return { username, first_name: firstName, last_name: lastName, email, user_type: userType, station, hired_on: hiredOn, password };
+  return { username, first_name: firstName, middle_name: middleName, last_name: lastName, email, user_type: userType, station, hired_on: hiredOn, password };
 }
 
 const DEFAULT_STATIONS = ['Counter 1', 'Counter 2', 'Online Orders', 'Stockroom'];
@@ -87,7 +88,7 @@ export default function register(router) {
       return staffForm(req, res, req.body, false, null, 400);
     }
     try {
-      await db.callProcedure(
+      const created = await db.callProcedure(
         'sp_create_staff',
         values.username,
         values.password,
@@ -99,6 +100,7 @@ export default function register(router) {
         values.hired_on,
         null,
       );
+      if (created?.p_user_id) await db.updateMiddleName(created.p_user_id, values.middle_name);
       flash(req, 'success', 'Staff account added.');
       return res.redirect(urlFor('admin_staff.index'));
     } catch (error) {
@@ -120,6 +122,7 @@ export default function register(router) {
       flash(req, 'error', 'That staff member does not exist.');
       return res.redirect(urlFor('admin_staff.index'));
     }
+    person.middle_name = await db.middleName(userId);
     return staffForm(req, res, person, true, userId);
   });
 
@@ -133,6 +136,11 @@ export default function register(router) {
       return staffForm(req, res, req.body, true, userId, 400);
     }
     try {
+      const person = await db.callFunctionOne('fn_get_staff', userId);
+      if (!person) throw new ValidationError('That staff member does not exist.');
+      if (values.username !== person.username && !await db.updateUsername(userId, values.username)) {
+        throw new ValidationError('That username is already in use.');
+      }
       await db.callProcedure(
         'sp_update_staff',
         userId,
@@ -143,6 +151,11 @@ export default function register(router) {
         values.station,
         values.hired_on,
       );
+      await db.updateMiddleName(userId, values.middle_name);
+      if (userId === req.session.user_id) {
+        req.session.username = values.username;
+        req.session.display_name = `${values.first_name} ${values.last_name}`.trim();
+      }
       flash(req, 'success', 'Staff account updated.');
       return res.redirect(urlFor('admin_staff.index'));
     } catch (error) {

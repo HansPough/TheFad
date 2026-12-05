@@ -90,7 +90,7 @@ test('staff add and edit forms render', async () => {
   assert.ok(staffId, 'an active staff account is required');
   const edit = await page(`/admin/staff/${staffId}/edit`);
   assert.match(edit, /Edit staff/);
-  assert.match(edit, /id="username"[^>]*readonly/);
+  assert.doesNotMatch(edit, /id="username"[^>]*readonly/);
   assert.doesNotMatch(edit, /name="password"/);
 });
 
