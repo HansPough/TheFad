@@ -90,9 +90,11 @@ $$;
 -- same validations as sp_create_staff. Will not demote the last active
 -- admin.
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_update_staff(integer, character varying, character varying, character varying, character varying, character varying, date);
 CREATE OR REPLACE PROCEDURE thefad.sp_update_staff(
     IN p_user_id integer,
     IN p_first_name character varying,
+    IN p_middle_name character varying,
     IN p_last_name character varying,
     IN p_user_type character varying,
     IN p_email character varying,
@@ -130,7 +132,8 @@ BEGIN
     END IF;
 
     UPDATE thefad.users
-       SET first_name = trim(p_first_name), last_name = trim(p_last_name), user_type = p_user_type,
+       SET first_name = trim(p_first_name), middle_name = NULLIF(trim(p_middle_name), ''),
+           last_name = trim(p_last_name), user_type = p_user_type,
            email = trim(p_email), station = NULLIF(trim(p_station), ''), hired_on = COALESCE(p_hired_on, hired_on)
      WHERE user_id = p_user_id;
 EXCEPTION WHEN unique_violation THEN
@@ -475,10 +478,12 @@ $$;
 -- sp_create_staff   [supporting]
 -- Creates a staff account. Returns the new user ID.
 -- ---------------------------------------------------------------------
+DROP PROCEDURE IF EXISTS thefad.sp_create_staff(character varying, text, character varying, character varying, character varying, character varying, character varying, date, integer);
 CREATE OR REPLACE PROCEDURE thefad.sp_create_staff(
     IN p_username character varying,
     IN p_password text,
     IN p_first_name character varying,
+    IN p_middle_name character varying,
     IN p_last_name character varying,
     IN p_user_type character varying,
     IN p_email character varying,
@@ -510,8 +515,8 @@ BEGIN
         RAISE EXCEPTION 'The start date cannot be in the future.';
     END IF;
 
-    INSERT INTO thefad.users (username, first_name, last_name, user_type, password_hash, email, station, hired_on)
-    VALUES (trim(p_username), trim(p_first_name), trim(p_last_name), p_user_type,
+    INSERT INTO thefad.users (username, first_name, middle_name, last_name, user_type, password_hash, email, station, hired_on)
+    VALUES (trim(p_username), trim(p_first_name), NULLIF(trim(p_middle_name), ''), trim(p_last_name), p_user_type,
             crypt(p_password, gen_salt('bf')), trim(p_email), NULLIF(trim(p_station), ''),
             COALESCE(p_hired_on, CURRENT_DATE))
     RETURNING user_id INTO p_user_id;

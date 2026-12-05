@@ -93,6 +93,7 @@ export default function register(router) {
         values.username,
         values.password,
         values.first_name,
+        values.middle_name,
         values.last_name,
         values.user_type,
         values.email,
@@ -100,7 +101,6 @@ export default function register(router) {
         values.hired_on,
         null,
       );
-      if (created?.p_user_id) await db.updateMiddleName(created.p_user_id, values.middle_name);
       flash(req, 'success', 'Staff account added.');
       return res.redirect(urlFor('admin_staff.index'));
     } catch (error) {
@@ -145,13 +145,13 @@ export default function register(router) {
         'sp_update_staff',
         userId,
         values.first_name,
+        values.middle_name,
         values.last_name,
         values.user_type,
         values.email,
         values.station,
         values.hired_on,
       );
-      await db.updateMiddleName(userId, values.middle_name);
       if (userId === req.session.user_id) {
         req.session.username = values.username;
         req.session.display_name = `${values.first_name} ${values.last_name}`.trim();

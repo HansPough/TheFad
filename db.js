@@ -160,15 +160,6 @@ export async function middleName(userId) {
   });
 }
 
-export async function updateMiddleName(userId, middleName) {
-  return withClient(async (client) => {
-    await client.query(
-      `UPDATE ${config.dbSchema}.users SET middle_name = NULLIF(trim($1), '') WHERE user_id = $2`,
-      [middleName || '', userId],
-    );
-  });
-}
-
 /** Renames one staff account. False when another account already uses that username. */
 export async function updateUsername(userId, username) {
   return withClient(async (client) => {

@@ -1881,7 +1881,7 @@ $$;
 
 --
 
-CREATE PROCEDURE thefad.sp_create_staff(IN p_username character varying, IN p_password text, IN p_first_name character varying, IN p_last_name character varying, IN p_user_type character varying, IN p_email character varying, IN p_station character varying, IN p_hired_on date, INOUT p_user_id integer)
+CREATE PROCEDURE thefad.sp_create_staff(IN p_username character varying, IN p_password text, IN p_first_name character varying, IN p_middle_name character varying, IN p_last_name character varying, IN p_user_type character varying, IN p_email character varying, IN p_station character varying, IN p_hired_on date, INOUT p_user_id integer)
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
@@ -1906,8 +1906,8 @@ BEGIN
         RAISE EXCEPTION 'The start date cannot be in the future.';
     END IF;
 
-    INSERT INTO thefad.users (username, first_name, last_name, user_type, password_hash, email, station, hired_on)
-    VALUES (trim(p_username), trim(p_first_name), trim(p_last_name), p_user_type,
+    INSERT INTO thefad.users (username, first_name, middle_name, last_name, user_type, password_hash, email, station, hired_on)
+    VALUES (trim(p_username), trim(p_first_name), NULLIF(trim(p_middle_name), ''), trim(p_last_name), p_user_type,
             crypt(p_password, gen_salt('bf')), trim(p_email), NULLIF(trim(p_station), ''),
             COALESCE(p_hired_on, CURRENT_DATE))
     RETURNING user_id INTO p_user_id;
@@ -2507,7 +2507,7 @@ $$;
 
 --
 
-CREATE PROCEDURE thefad.sp_update_staff(IN p_user_id integer, IN p_first_name character varying, IN p_last_name character varying, IN p_user_type character varying, IN p_email character varying, IN p_station character varying, IN p_hired_on date)
+CREATE PROCEDURE thefad.sp_update_staff(IN p_user_id integer, IN p_first_name character varying, IN p_middle_name character varying, IN p_last_name character varying, IN p_user_type character varying, IN p_email character varying, IN p_station character varying, IN p_hired_on date)
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
@@ -2539,7 +2539,8 @@ BEGIN
     END IF;
 
     UPDATE thefad.users
-       SET first_name = trim(p_first_name), last_name = trim(p_last_name), user_type = p_user_type,
+       SET first_name = trim(p_first_name), middle_name = NULLIF(trim(p_middle_name), ''),
+           last_name = trim(p_last_name), user_type = p_user_type,
            email = trim(p_email), station = NULLIF(trim(p_station), ''), hired_on = COALESCE(p_hired_on, hired_on)
      WHERE user_id = p_user_id;
 EXCEPTION WHEN unique_violation THEN
@@ -2627,7 +2628,7 @@ ON CONFLICT (setting_id) DO NOTHING;
 -- CALL thefad.sp_create_staff(
 --     'myadmin',               -- username (3+ characters)
 --     'ChangeThisPassword1!',  -- password (8+ characters)  <-- CHANGE THIS
---     'First', 'Last',         -- first / last name
+--     'First', NULL, 'Last',   -- first / middle (optional) / last name
 --     'AD',                    -- role
 --     'you@example.com',       -- email
 --     NULL,                    -- station (optional)
