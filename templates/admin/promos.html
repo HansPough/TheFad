@@ -3,45 +3,65 @@
 {% block content %}
 <div class="head">
   <h1>Promos</h1>
-  <a class="btn" href="{{ url_for('admin_promos.new') }}">Create promo</a>
+  <div>
+    {% if view == 'deactivated' %}
+    <a class="btn btn-white" href="{{ url_for('admin_promos.index') }}">View current</a>
+    {% else %}
+    <a class="btn btn-white" href="{{ url_for('admin_promos.index', {view: 'deactivated'}) }}">View deactivated</a>
+    {% endif %}
+    <a class="btn" href="{{ url_for('admin_promos.new') }}">Create promo</a>
+  </div>
 </div>
+<form class="toolbar" method="get">
+  {% if view == 'deactivated' %}<input type="hidden" name="view" value="deactivated">{% endif %}
+  <input type="search" name="q" placeholder="Search promo name or ID" value="{{ q }}">
+  {% if view == 'current' %}
+  <select name="status" aria-label="Status">
+    <option value="">All statuses</option>
+    {% for s in statuses %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <button class="btn btn-quiet" type="submit">Filter</button>
+  {% if q or status %}{% if view == 'deactivated' %}<a class="btn btn-quiet" href="{{ url_for('admin_promos.index', {view: 'deactivated'}) }}">Clear</a>{% else %}<a class="btn btn-quiet" href="{{ url_for('admin_promos.index') }}">Clear</a>{% endif %}{% endif %}
+</form>
 {% if rows|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>Promo</th><th class="num">Promo ID</th><th class="num">Discount</th><th>Dates</th><th>Status</th><th class="num">Items</th><th class="actions-head">Actions</th></tr></thead>
   <tbody>{% for r in rows %}
-    <tr class="{{ 'dim' if r.status == 'Ended' else '' }}">
+    <tr class="{{ 'dim' if r.status in ['Ended', 'Deactivated'] else '' }}">
       <td>{{ r.discount_name }}</td>
       <td class="num id-cell">{{ r.discount_id }}</td>
       <td class="num">{{ r.discount_percentage }}%</td>
       <td class="dates">{{ r.start_date.strftime('%b %d, %Y') }} &ndash; {{ r.end_date.strftime('%b %d, %Y') }}</td>
       <td><span class="badge {{ 'ok' if r.status == 'Active' else ('warn' if r.status == 'Upcoming' else '') }}">{{ r.status }}</span></td>
-      <td class="num">{{ r.variant_count }}</td>
+      <td class="num">{{ r.variant_count if view == 'current' else '—' }}</td>
       <td class="actions">
-        {% if r.status == 'Ended' %}
+        {% if view == 'deactivated' %}
           <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.view', {discount_id: r.discount_id}) }}">View</a>
-          <button class="btn btn-sm btn-danger" type="button"
-                  data-confirm data-action="{{ url_for('admin_promos.delete_unused', {discount_id: r.discount_id}) }}"
-                  data-title="Delete promo" data-confirm-label="Delete" data-danger="1"
-                  data-message="Delete &quot;{{ r.discount_name }}&quot;? This cannot be undone, and promos already used in a sale cannot be deleted.">Delete</button>
         {% else %}
-          <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.view', {discount_id: r.discount_id}) }}">View promo</a>
+          <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.view', {discount_id: r.discount_id}) }}">View</a>
           {% if r.status == 'Active' %}
           <button class="btn btn-sm btn-quiet" type="button"
                   data-confirm data-action="{{ url_for('admin_promos.end_now', {discount_id: r.discount_id}) }}"
                   data-title="End promo now" data-confirm-label="End now"
                   data-message="End &quot;{{ r.discount_name }}&quot; now? Prices go back to normal immediately.">End now</button>
-          {% else %}
-          <button class="btn btn-sm btn-danger" type="button"
-                  data-confirm data-action="{{ url_for('admin_promos.delete_unused', {discount_id: r.discount_id}) }}"
-                  data-title="Delete promo" data-confirm-label="Delete" data-danger="1"
-                  data-message="Delete &quot;{{ r.discount_name }}&quot;? This cannot be undone.">Delete</button>
+          {% elif r.status == 'Ended' %}
+          <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.edit', {discount_id: r.discount_id}) }}">Extend</a>
           {% endif %}
+          <button class="btn btn-sm btn-danger" type="button"
+                  data-confirm data-action="{{ url_for('admin_promos.deactivate', {discount_id: r.discount_id}) }}"
+                  data-title="Deactivate promo" data-confirm-label="Deactivate" data-danger="1"
+                  data-message="Deactivate &quot;{{ r.discount_name }}&quot;? Its products will be unlinked and prices restored.">Deactivate</button>
         {% endif %}
       </td>
     </tr>{% endfor %}
   </tbody>
 </table></div>
 {% else %}
-  <p class="empty">No promos yet. Create one, for example 20% off a product for a week.</p>
+  {% if view == 'deactivated' %}
+  <p class="empty">{{ 'No deactivated promos match this search.' if q else 'No deactivated promos yet.' }}</p>
+  {% else %}
+  <p class="empty">{{ 'No promos match these filters.' if q or status else 'No promos yet. Create one, for example 20% off a product for a week.' }}</p>
+  {% endif %}
 {% endif %}
 {% endblock %}

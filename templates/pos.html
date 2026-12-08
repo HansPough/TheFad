@@ -15,7 +15,7 @@
       </select>
       <button class="btn btn-quiet" type="submit">Search</button>
     </form>
-    {% if products %}
+    {% if products|length %}
     <div class="grid small">
       {% for p in products %}
       <form class="tile {{ 'sold-out' if p.current_stock <= 0 else '' }}" method="post" action="{{ url_for('pos.add') }}">
@@ -37,7 +37,7 @@
 
   <aside class="cart">
     <h2 class="flush">Cart</h2>
-    {% if lines %}
+    {% if lines|length %}
       <table class="table compact"><tbody>
       {% for l in lines %}
         <tr>

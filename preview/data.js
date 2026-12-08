@@ -90,7 +90,11 @@ function range(query = {}) {
 
 // ---------------------------------------------------------------- shop / catalog
 
-const activeProducts = () => state.products.filter((product) => product.is_active !== false);
+const activeProducts = () => {
+  const live = new Set(categories.filter((category) => category.is_active !== false).map((category) => category.category_id));
+  return state.products.filter((product) => product.is_active !== false
+    && (!product.category_id || live.has(product.category_id)));
+};
 
 function cardsFor(rows) {
   return groupProducts(rows).sort((left, right) => right.newest - left.newest);
@@ -101,6 +105,11 @@ function matchesText(row, needle) {
   const haystack = [row.product_name, row.color, row.size, row.category_name, row.description]
     .filter(Boolean).join(' ').toLowerCase();
   return haystack.includes(needle.toLowerCase());
+}
+
+function rowIncludes(row, needle) {
+  if (!needle) return true;
+  return Object.values(row).some((value) => String(value ?? '').toLowerCase().includes(needle.toLowerCase()));
 }
 
 const SORTS = [
@@ -141,7 +150,7 @@ export function catalog(query = {}) {
   if (sort !== 'featured') sections.sort((a, b) => b.cards[0].newest - a.cards[0].newest);
 
   return {
-    categories,
+    categories: categories.filter((category) => category.is_active !== false),
     category: category || '',
     q,
     in_stock: inStock,
@@ -176,8 +185,7 @@ export function suggestions(query = {}) {
 
 export function productPage(productId, query = {}) {
   const wanted = Number(productId);
-  const card = cardsFor(activeProducts()).find((entry) => entry.rows.some((row) => row.product_id === wanted))
-    || cardsFor(activeProducts())[0];
+  const card = cardsFor(activeProducts()).find((entry) => entry.rows.some((row) => row.product_id === wanted));
   if (!card) return null;
 
   const rows = card.rows;
@@ -349,18 +357,28 @@ const ORDER_STATUSES = ['Pending', 'Out_for_Delivery', 'Completed', 'Cancelled',
 export function ordersPage(query = {}) {
   const { start, end } = range(query);
   const status = String(query.status || '');
+  const fulfillment = String(query.fulfillment || '');
+  const q = String(query.q || '').trim();
+  const needle = q.toLowerCase();
   const from = start.getTime();
   const to = addDays(end, 1).getTime();
   const rows = state.sales
     .filter((sale) => {
       const when = sale.sale_date instanceof Date ? sale.sale_date.getTime() : 0;
-      return when >= from && when < to && (!status || sale.order_status === status);
+      const matches = !needle || [
+        sale.sale_id, `#${sale.sale_id}`, sale.customer_name, sale.cashier,
+      ].some((value) => String(value ?? '').toLowerCase().includes(needle));
+      return when >= from && when < to && (!status || sale.order_status === status)
+        && (!fulfillment || sale.fulfillment_type === fulfillment) && matches;
     })
     .sort((left, right) => right.sale_date - left.sale_date);
   const total = rows
     .filter((sale) => !['Cancelled', 'Refunded'].includes(sale.order_status))
     .reduce((sum, sale) => sum + money(sale.total_amount), 0);
-  return { start, end, statuses: ORDER_STATUSES, status, rows, total };
+  return {
+    start, end, statuses: ORDER_STATUSES, status, fulfillment, q, rows, total,
+    fulfillments: ['Walk-in', 'Delivery'],
+  };
 }
 
 export function saleFor(saleId) {
@@ -389,7 +407,8 @@ export function inventoryPage(query = {}) {
   const category = String(query.category || '').trim();
   const lowOnly = query.low === '1';
   const limit = Number(query.max) > 0 ? Number(query.max) : lowStock;
-  const items = state.inventory.filter((row) => (!q || matchesText({ product_name: row.product_name, category_name: row.category_name }, q))
+  const items = state.inventory.filter((row) => (!q || String(row.product_name).toLowerCase().includes(q.toLowerCase())
+      || String(row.product_id) === q)
     && (!category || row.category_name === category)
     && (!lowOnly || row.current_stock <= limit));
   return {
@@ -448,7 +467,10 @@ function shiftInput(value) {
 const hhmm = (value) => String(value || '').slice(0, 5);
 const inputDate = (value) => (value ? isoDate(value) : '');
 
-export function attendanceMine() {
+export function attendanceMine(query = {}) {
+  const q = String(query.q || '').trim();
+  const needle = q.toLowerCase();
+  const status = String(query.status || '');
   const setting = fixtures.shift_setting || { shift_start: '09:00:00', shift_end: '17:00:00', grace_minutes: 15, shift_hours: 8 };
   const rules = {
     shift_start: setting.shift_start,
@@ -496,9 +518,15 @@ export function attendanceMine() {
     ot = { start, end: finish, grace_until: graceUntil, state: stage, late: now > graceUntil };
   }
 
+  const visibleRows = rows.filter((row) => (!status || row.status === status)
+    && (!needle || [row.dtr_id, row.note]
+      .some((value) => String(value ?? '').toLowerCase().includes(needle))));
+
   return {
     tab: 'mine',
-    rows,
+    q,
+    status,
+    rows: visibleRows,
     open_row: openRow,
     st,
     shift: shiftHours,
@@ -559,12 +587,18 @@ export function clockOut(shiftType = 'Regular') {
 export function attendanceEveryone(query = {}) {
   const { start, end } = range(query);
   const userId = query.user_id ? Number(query.user_id) : null;
+  const q = String(query.q || '').trim();
+  const needle = q.toLowerCase();
+  const status = String(query.status || '');
   const from = start.getTime();
   const to = addDays(end, 1).getTime();
   const rows = (fixtures.attendance_board || [])
     .filter((row) => {
       const when = row.work_day instanceof Date ? row.work_day.getTime() : 0;
-      return when >= from && when < to && (!userId || row.user_id === userId);
+      const matches = !needle || [row.full_name, row.note, row.dtr_id]
+        .some((value) => String(value ?? '').toLowerCase().includes(needle));
+      return when >= from && when < to && (!userId || row.user_id === userId)
+        && (!status || row.status === status) && matches;
     })
     .sort((left, right) => right.work_day - left.work_day);
   const counts = { Present: 0, Late: 0, Absent: 0 };
@@ -584,6 +618,8 @@ export function attendanceEveryone(query = {}) {
     end,
     staff: state.staff.filter((person) => person.is_active !== false),
     user_id: userId || '',
+    q,
+    status,
     presets: [
       ['Today', today, today],
       ['Last 7 days', addDays(today, -6), today],
@@ -601,15 +637,23 @@ export function overtimePage(query = {}) {
   const from = start.getTime();
   const to = addDays(end, 1).getTime();
   const userId = query.user_id ? Number(query.user_id) : null;
+  const q = String(query.q || '').trim();
+  const needle = q.toLowerCase();
+  const status = String(query.status || '');
   return {
     tab: 'overtime',
     start,
     end,
     staff: state.staff.filter((person) => person.is_active !== false),
     user_id: userId || '',
+    q,
+    status,
     rows: state.overtime
       .filter((row) => row.work_date instanceof Date && row.work_date.getTime() >= from && row.work_date.getTime() < to)
       .filter((row) => !userId || Number(row.user_id) === userId)
+      .filter((row) => !status || row.status === status)
+      .filter((row) => !needle || [row.full_name, row.note]
+        .some((value) => String(value ?? '').toLowerCase().includes(needle)))
       .sort((left, right) => right.work_date - left.work_date),
   };
 }
@@ -665,8 +709,14 @@ export function schedulePage() {
 
 // ---------------------------------------------------------------- promos
 
-export function promosPage() {
-  return { rows: state.discounts.filter((discount) => discount.status === 'Active') };
+export function promosPage(q = '') {
+  const needle = String(q).trim().toLowerCase();
+  return {
+    q,
+    rows: state.discounts.filter((discount) => discount.status === 'Active'
+      && (!needle || [discount.discount_name, discount.discount_percentage, discount.linked_products]
+        .some((value) => String(value ?? '').toLowerCase().includes(needle)))),
+  };
 }
 
 export function adminPromosPage() {
@@ -715,9 +765,11 @@ export function promoViewPage(discountId) {
   const record = fixtures.promos?.[String(discountId)] || fixtures.promos?.[String(ids.discount_id)];
   if (!record) return null;
   const variantsByName = new Map((record.linkedNames || []).map((entry) => [entry.product_name, Number(entry.variants) || 0]));
+  const deactivated = record.promo.status === 'Deactivated';
   return {
     promo: record.promo,
-    linked: (record.linked || []).map((product) => ({
+    deactivated,
+    linked: deactivated ? [] : (record.linked || []).map((product) => ({
       product_id: product.product_id,
       name: product.product_name,
       base: money(product.base_price),
@@ -737,15 +789,40 @@ export function endPromo(discountId) {
 
 export function refundsPage(query = {}) {
   const { start, end } = range(query);
+  const q = String(query.q || '').trim();
+  const needle = q.toLowerCase();
+  const method = ['Cash', 'GCash'].includes(query.method) ? query.method : '';
   const from = start.getTime();
   const to = addDays(end, 1).getTime();
-  const refunds = (fixtures.refunds || [])
+  let refunds = (fixtures.refunds || [])
     .filter((refund) => refund.refund_date instanceof Date
       && refund.refund_date.getTime() >= from && refund.refund_date.getTime() < to);
+  let report = fixtures.refund_report || [];
+  if (method) {
+    const scoped = report.filter((row) => row.refund_method === method);
+    const sum = (key) => scoped.reduce((total, row) => total + money(row[key]), 0);
+    report = [...scoped, {
+      refund_method: 'TOTAL',
+      refund_count: sum('refund_count'),
+      units_refunded: sum('units_refunded'),
+      total_refunded: sum('total_refunded'),
+      gross_sales: null,
+      net_sales: null,
+    }];
+    refunds = refunds.filter((refund) => refund.refund_method === method);
+  }
+  if (needle) {
+    refunds = refunds.filter((refund) => [
+      refund.refund_id, refund.sale_id, `#${refund.sale_id}`, refund.product_name,
+      refund.processed_by,
+    ].some((value) => String(value ?? '').toLowerCase().includes(needle)));
+  }
   return {
     start,
     end,
-    report: fixtures.refund_report || [],
+    q,
+    method,
+    report,
     refunds,
   };
 }
@@ -818,19 +895,25 @@ function auditSubject(entry) {
 
 export function auditPage(query = {}) {
   const { start, end } = range(query);
-  const actor = String(query.actor || '').trim();
   const entity = String(query.entity || '');
   const action = String(query.action || '');
+  const q = String(query.q || '').trim();
   const page = Math.max(1, Number(query.page) || 1);
   const perPage = 50;
 
   const people = new Map(state.staff.map((person) => [person.username, person]));
   const filtered = (fixtures.audit || []).filter((entry) => {
     const when = entry.occurred_at instanceof Date ? entry.occurred_at.getTime() : 0;
+    const person = people.get(entry.actor);
+    const fullName = person ? `${person.first_name} ${person.last_name}`.trim() : '';
+    const needle = q.toLowerCase();
+    const matchesSearch = !needle
+      || String(entry.actor || '').toLowerCase().includes(needle)
+      || fullName.toLowerCase().includes(needle);
     return when >= start.getTime() && when < addDays(end, 1).getTime()
-      && (!actor || String(entry.actor || '').toLowerCase().includes(actor.toLowerCase()))
       && (!entity || entry.entity === entity)
-      && (!action || entry.action === action);
+      && (!action || entry.action === action)
+      && matchesSearch;
   });
 
   const entities = [...new Set((fixtures.audit || []).map((entry) => entry.entity))]
@@ -853,7 +936,7 @@ export function auditPage(query = {}) {
   });
 
   return {
-    filters: { start: isoDate(start), end: isoDate(end), actor, entity, action },
+    filters: { start: isoDate(start), end: isoDate(end), entity, action, q },
     entities,
     rows,
     page,
@@ -922,14 +1005,46 @@ export function photosPage(productId) {
   };
 }
 
-export function categoriesPage() {
-  return { categories: categories.map((category) => ({ ...category, product_count: Number(category.product_count) || 0 })) };
+export function categoriesPage(query = {}) {
+  const q = String(query.q || '').trim();
+  const status = String(query.status || '');
+  const rows = categories.map((category) => ({
+    ...category,
+    is_active: category.is_active !== false,
+    product_count: Number(category.product_count) || 0,
+  }));
+  return {
+    q,
+    status,
+    total: rows.length,
+    categories: rows.filter((category) => rowIncludes(category, q)
+      && (!status || category.is_active === (status === 'active'))),
+  };
 }
 
 // ---------------------------------------------------------------- admin: staff
 
-export function staffPage() {
-  return { staff: state.staff };
+export function staffPage(query = {}) {
+  const q = String(query.q || '').trim();
+  const role = String(query.role || '');
+  const status = String(query.status || '');
+  const stations = [...new Set([
+    'Counter 1', 'Counter 2', 'Online Orders', 'Stockroom',
+    ...state.staff.map((person) => String(person.station || '').trim()).filter(Boolean),
+  ])];
+  const station = stations.includes(query.station) ? query.station : '';
+  return {
+    q,
+    role,
+    status,
+    station,
+    stations,
+    total: state.staff.length,
+    staff: state.staff.filter((person) => rowIncludes(person, q)
+      && (!role || person.user_type === role)
+      && (!status || Boolean(person.is_active) === (status === 'active'))
+      && (!station || String(person.station || '').trim() === station)),
+  };
 }
 
 export function staffFormPage(userId) {

@@ -10,7 +10,13 @@
 <form class="toolbar" method="get">
   <label class="check">From <input type="date" name="start" value="{{ start.isoformat() }}"></label>
   <label class="check">To <input type="date" name="end" value="{{ end.isoformat() }}"></label>
-  <button class="btn btn-quiet" type="submit">Show</button>
+  <select name="method" aria-label="Refund method">
+    <option value="">All methods</option>
+    {% for m in ['Cash', 'GCash'] %}<option value="{{ m }}" {{ 'selected' if method == m }}>{{ m }}</option>{% endfor %}
+  </select>
+  <input type="search" name="q" placeholder="Search order, product, staff" value="{{ q }}">
+  <button class="btn btn-quiet" type="submit">Filter</button>
+  {% if q or method %}<a class="btn btn-quiet" href="{{ url_for('refunds.index', {start: start.isoformat(), end: end.isoformat()}) }}">Clear</a>{% endif %}
 </form>
 {% set total = none %}
 {% for r in report %}{% if r.refund_method == 'TOTAL' %}{% set total = r %}{% endif %}{% endfor %}
@@ -42,5 +48,5 @@
         <td class="num">{{ r.quantity_refunded }}</td><td class="num">{{ r.refund_amount|peso }}</td><td>{{ r.refund_method }}</td><td>{{ r.reason or '' }}</td><td class="name-cell">{{ r.processed_by }}</td></tr>
   {% endfor %}</tbody>
 </table></div>
-{% else %}<p class="empty">No refunds in this period.</p>{% endif %}
+{% else %}<p class="empty">{{ 'No refunds match these filters.' if q or method else 'No refunds in this period.' }}</p>{% endif %}
 {% endblock %}

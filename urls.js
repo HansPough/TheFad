@@ -55,9 +55,11 @@ const ROUTES = {
   'admin_products.cover_photo': '/admin/products/:product_id/photos/:image_id/cover',
   'admin_products.add_variant': '/admin/products/:product_id/add-variant',
   'admin_products.set_active': '/admin/products/:product_id/active',
+  'admin_products.set_group_active': '/admin/products/:product_id/active-group',
   'admin_products.categories': '/admin/products/categories',
   'admin_products.update_category': '/admin/products/categories/:category_id',
   'admin_products.delete_category': '/admin/products/categories/:category_id/delete',
+  'admin_products.set_category_active': '/admin/products/categories/:category_id/active',
 
   'admin_staff.index': '/admin/staff/',
   'admin_staff.new': '/admin/staff/new',
@@ -71,7 +73,7 @@ const ROUTES = {
   'admin_promos.end_now': '/admin/promos/:discount_id/end',
   'admin_promos.apply': '/admin/promos/:discount_id/apply',
   'admin_promos.unlink': '/admin/promos/unlink/:product_id',
-  'admin_promos.delete_unused': '/admin/promos/:discount_id/delete',
+  'admin_promos.deactivate': '/admin/promos/:discount_id/deactivate',
 
   'refunds.index': '/admin/refunds/',
   'refunds.find': '/admin/refunds/find',

@@ -82,6 +82,33 @@ CREATE OR REPLACE FUNCTION thefad.fn_audit_logs(
 $$;
 
 -- ---------------------------------------------------------------------
+-- fn_search_audit_logs   [supporting]
+-- Same paged view as fn_audit_logs, plus a free-text search on the staff
+-- name or username. p_actor is kept for signature compatibility; the UI
+-- passes NULL and folds the old username box into p_search.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION thefad.fn_search_audit_logs(
+    p_start date,
+    p_end date,
+    p_actor text,
+    p_entity text,
+    p_action text,
+    p_search text,
+    p_offset integer
+) RETURNS SETOF thefad.change_audit
+    LANGUAGE sql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+    SELECT * FROM change_audit WHERE occurred_at >= p_start AND occurred_at < p_end + 1
+      AND (p_actor IS NULL OR actor ILIKE '%' || p_actor || '%')
+      AND (p_entity IS NULL OR entity = p_entity) AND (p_action IS NULL OR action = p_action)
+      AND (p_search IS NULL
+           OR actor ILIKE '%' || p_search || '%'
+           OR COALESCE(actor_name, '') ILIKE '%' || p_search || '%')
+    ORDER BY occurred_at DESC, audit_id DESC LIMIT 51 OFFSET GREATEST(0, p_offset);
+$$;
+
+-- ---------------------------------------------------------------------
 -- fn_audit_identity   [main]
 -- Trigger function (before insert on change_audit). Looks up the actor's
 -- username in users and stores their full name and role on the audit row.

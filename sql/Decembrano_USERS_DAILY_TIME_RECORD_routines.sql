@@ -30,8 +30,8 @@
 --        scheduled end (fn_close_expired_shifts). sp_clock_out only returns
 --        the closed record, and refuses a manual time-out.
 --  NOTE: sp_clock_in works Monday to Saturday, inside the shift window from
---        shift_setting, once per day. Its inputs p_shift_start,
---        p_grace_minutes and p_max_hours are no longer used.
+--        shift_setting, once per day. Shift times come from shift_setting,
+--        so the caller only sends the user.
 --  NOTE: No delete routine for attendance records, by decision: corrections
 --        go through sp_save_shift.
 --  NOTE: sp_create_staff and fn_login_user are Sign Up / Sign In, which the
@@ -43,6 +43,7 @@
 --  PREPARE (only matters on an older database; safe to repeat)
 -- =====================================================================
 ALTER TABLE thefad.daily_time_record ADD COLUMN IF NOT EXISTS scheduled_end TIMESTAMP;
+ALTER TABLE thefad.overtime_permit ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMP;
 CREATE INDEX IF NOT EXISTS attendance_due ON thefad.daily_time_record (scheduled_end) WHERE time_out IS NULL;
 -- (An older database with attendance data also needs scheduled_end filled in for existing rows;
 --  the group's 05_attendance_audit.sql does that.)
@@ -696,7 +697,17 @@ BEGIN
             NULLIF(trim(p_note), ''), p_admin_id)
     RETURNING permit_id INTO p_permit_id;
 EXCEPTION WHEN unique_violation THEN
-    RAISE EXCEPTION 'That person already has overtime on that day. Edit it instead.';
+    -- A cancelled permit still occupies the day, so allowing it again restores that row.
+    UPDATE thefad.overtime_permit p
+       SET start_time = p_start, end_time = p_end,
+           grace_minutes = COALESCE(p_grace_minutes, p.grace_minutes),
+           note = NULLIF(trim(p_note), ''), created_by = p_admin_id,
+           created_at = LOCALTIMESTAMP, cancelled_at = NULL
+     WHERE p.user_id = p_user_id AND p.work_date = p_work_date AND p.cancelled_at IS NOT NULL
+     RETURNING p.permit_id INTO p_permit_id;
+    IF p_permit_id IS NULL THEN
+        RAISE EXCEPTION 'That person already has overtime on that day. Edit it instead.';
+    END IF;
 END;
 $$;
 
@@ -718,6 +729,7 @@ DECLARE v_p overtime_permit%ROWTYPE;
 BEGIN
     SELECT * INTO v_p FROM overtime_permit WHERE permit_id=p_permit_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Overtime not found.'; END IF;
+    IF v_p.cancelled_at IS NOT NULL THEN RAISE EXCEPTION 'This overtime was cancelled. Allow it again to restore it.'; END IF;
     IF p_start IS NULL OR p_end IS NULL OR p_end <= p_start OR p_end - p_start > INTERVAL '8 hours' THEN RAISE EXCEPTION 'Choose an overtime window of up to 8 hours.'; END IF;
     IF COALESCE(p_grace_minutes,0) NOT BETWEEN 0 AND 120 THEN RAISE EXCEPTION 'Grace must be 0–120 minutes.'; END IF;
     IF EXISTS(SELECT 1 FROM daily_time_record WHERE permit_id=p_permit_id) THEN
@@ -733,7 +745,8 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- sp_cancel_overtime   [supporting]
--- Deletes an overtime permit, unless the employee has already started it.
+-- Cancels an overtime permit (soft delete: stamps cancelled_at), unless the
+-- employee has already started it. The row is kept for history.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE thefad.sp_cancel_overtime(
     IN p_permit_id integer
@@ -742,12 +755,17 @@ CREATE OR REPLACE PROCEDURE thefad.sp_cancel_overtime(
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
 BEGIN
+    PERFORM 1 FROM thefad.overtime_permit WHERE permit_id = p_permit_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Overtime not found.';
+    END IF;
     IF EXISTS (SELECT 1 FROM thefad.daily_time_record WHERE permit_id = p_permit_id) THEN
         RAISE EXCEPTION 'This overtime has already started, so it cannot be cancelled.';
     END IF;
-    DELETE FROM thefad.overtime_permit WHERE permit_id = p_permit_id;
+    UPDATE thefad.overtime_permit SET cancelled_at = LOCALTIMESTAMP
+     WHERE permit_id = p_permit_id AND cancelled_at IS NULL;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Overtime not found.';
+        RAISE EXCEPTION 'This overtime is already cancelled.';
     END IF;
 END;
 $$;
@@ -769,7 +787,8 @@ DECLARE
     v_start TIMESTAMP;
     v_end   TIMESTAMP;
 BEGIN
-    SELECT * INTO v_p FROM thefad.overtime_permit p WHERE p.user_id = p_user_id AND p.work_date = v_now::date;
+    SELECT * INTO v_p FROM thefad.overtime_permit p
+     WHERE p.user_id = p_user_id AND p.work_date = v_now::date AND p.cancelled_at IS NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'You have no overtime allowed today.';
     END IF;
@@ -845,7 +864,8 @@ BEGIN
     RETURN QUERY
     SELECT p.permit_id, p.user_id, u.first_name || ' ' || u.last_name, p.work_date, p.start_time, p.end_time,
            p.grace_minutes, p.note,
-           CASE WHEN t.dtr_id IS NOT NULL AND t.time_out IS NULL THEN 'In progress'
+           CASE WHEN p.cancelled_at IS NOT NULL THEN 'Cancelled'
+                WHEN t.dtr_id IS NOT NULL AND t.time_out IS NULL THEN 'In progress'
                 WHEN t.dtr_id IS NOT NULL THEN 'Done'
                 WHEN (p.work_date + p.end_time) < LOCALTIMESTAMP THEN 'Not used'
                 ELSE 'Allowed' END,
@@ -918,7 +938,7 @@ BEGIN
            t.dtr_id, t.time_in, t.time_out
       FROM thefad.overtime_permit p
       LEFT JOIN thefad.daily_time_record t ON t.permit_id = p.permit_id
-     WHERE p.user_id = p_user_id AND p.work_date >= CURRENT_DATE
+     WHERE p.user_id = p_user_id AND p.work_date >= CURRENT_DATE AND p.cancelled_at IS NULL
      ORDER BY p.work_date;
 END;
 $$;

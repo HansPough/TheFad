@@ -120,6 +120,10 @@ export default function register(router) {
       variants = (await db.callFunction('fn_list_variants', productId)).filter((v) => v.is_active);
       photos = await db.callFunction('fn_list_product_photos', productId);
       categories = await db.callFunction('fn_list_categories');
+      // A product left active inside a deactivated category stays hidden, same as in the shop.
+      if (item.category_id && !categories.some((c) => c.category_id === item.category_id)) {
+        return notFound(req, res);
+      }
     } catch (error) {
       flash(req, 'error', error.message);
       return notFound(req, res);

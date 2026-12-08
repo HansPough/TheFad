@@ -37,7 +37,7 @@ const FIELD_LABELS = {
   unit_price: 'Price', selling_price: 'Price', current_stock: 'Current stock', quantity: 'Quantity',
   stock: 'Stock', email: 'Email', station: 'Station', hired_on: 'Start date', discount_rate: 'Discount',
   order_status: 'Order status', payment_method: 'Payment method', category_name: 'Category',
-  product_name: 'Product', discount_name: 'Promo', reason: 'Reason',
+  product_name: 'Product', discount_name: 'Promo', reason: 'Reason', is_archived: 'Promo status',
 };
 
 function readDate(value, label) {
@@ -78,6 +78,7 @@ function fieldLabel(key) {
 function auditValue(key, value) {
   if (key === 'user_type') return ({ AD: 'Manager', CA: 'Cashier' })[value] || showValue(value);
   if (key === 'is_active') return value ? 'Active' : 'Inactive';
+  if (key === 'is_archived') return value ? 'Deactivated' : 'Active';
   return showValue(value);
 }
 
@@ -115,6 +116,12 @@ function subjectFor(entry) {
 }
 
 export function detailSentence(action, entity, changes) {
+  if (entity === 'discount' && action === 'UPDATE') {
+    const status = changes.find((change) => change.field === 'Promo status');
+    if (status?.after === 'Deactivated') {
+      return `Deactivated promo · Promo status: ${status.before} → ${status.after}`;
+    }
+  }
   const verb = ACTION_WORDS[action] || 'Changed';
   const object = (ENTITY_LABELS[entity] || String(entity || 'record')).toLowerCase();
   const summary = changes.slice(0, 2).map((change) => {
@@ -126,10 +133,10 @@ export function detailSentence(action, entity, changes) {
 }
 
 export default function register(router) {
-  // DB: fn_audit_logs(start, end, actor, entity, action, offset), fn_list_staff()
+  // DB: fn_search_audit_logs(start, end, actor, entity, action, search, offset), fn_list_staff()
   router.get('/admin/audit', 'audit.index', roleRequired('AD'), async (req, res) => {
     const { startText, endText } = readRange(req);
-    const actor = String(req.query.actor || '').trim();
+    const q = String(req.query.q || '').trim();
     const entity = ENTITIES.some(([key]) => key === req.query.entity) ? req.query.entity : '';
     const action = ACTIONS.includes(req.query.action) ? req.query.action : '';
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
@@ -137,7 +144,7 @@ export default function register(router) {
     let staff = [];
     try {
       rows = await db.callFunction(
-        'fn_audit_logs', startText, endText, actor || null, entity || null, action || null, (page - 1) * PER_PAGE,
+        'fn_search_audit_logs', startText, endText, null, entity || null, action || null, q || null, (page - 1) * PER_PAGE,
       );
       staff = await db.callFunction('fn_list_staff');
     } catch (error) {
@@ -164,7 +171,7 @@ export default function register(router) {
       };
     });
     return renderPage(req, res, 'audit.html', {
-      filters: { start: startText, end: endText, actor, entity, action },
+      filters: { start: startText, end: endText, entity, action, q },
       entities: ENTITIES,
       rows: entries,
       page,

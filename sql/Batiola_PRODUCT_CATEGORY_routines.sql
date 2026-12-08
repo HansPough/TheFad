@@ -15,13 +15,20 @@
 --  [READ] PRODUCT: Browse and Search Products  ->  fn_list_products  (search
 --      + category filter; no price/stock sorting)
 --  [UPDATE] PRODUCT: Update Product Details / Deactivate  ->
---      sp_update_product, sp_set_product_active
+--      sp_update_product, sp_set_product_active, sp_set_product_group_active
 --  [CREATE] CATEGORY: Create Category  ->  sp_create_category
 --  [READ] CATEGORY: View Categories and Their Products  ->
 --      fn_list_categories
 --  [UPDATE] CATEGORY: Edit Category  ->  sp_update_category
---  [DELETE] CATEGORY: Delete Category  ->  sp_delete_category
+--  [DELETE] CATEGORY: Delete Category  ->  sp_delete_category (archives;
+--      no row is removed)
 --
+
+-- =====================================================================
+--  PREPARE (only matters on an older database; safe to repeat)
+-- =====================================================================
+ALTER TABLE thefad.category ADD COLUMN IF NOT EXISTS is_active BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE thefad.product_photo ADD COLUMN IF NOT EXISTS removed_at TIMESTAMP;
 
 -- =====================================================================
 --  MAIN ROUTINES
@@ -180,7 +187,8 @@ CREATE OR REPLACE FUNCTION thefad.fn_list_products(
 BEGIN
     RETURN QUERY
     SELECT p.product_id, p.product_name, p.color, p.size, p.display_name, p.description,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1),
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1),
            p.base_price,
            CASE WHEN d.discount_id IS NULL THEN p.base_price ELSE p.current_price END,
            p.current_stock, p.category_id, c.category_name, d.discount_name, d.discount_percentage, p.is_active
@@ -189,7 +197,7 @@ BEGIN
       LEFT JOIN thefad.discount d
              ON d.discount_id = p.discount_id
             AND CURRENT_DATE BETWEEN d.start_date AND d.end_date
-     WHERE (p_include_inactive OR p.is_active)
+     WHERE (p_include_inactive OR (p.is_active AND c.is_active))
        AND (p_category_id IS NULL OR p.category_id = p_category_id)
        AND (p_search IS NULL
             OR (btrim(p_search) ~ '^[0-9]+$' AND p.product_id = btrim(p_search)::int)
@@ -300,6 +308,30 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------
+-- sp_set_product_group_active   [supporting]
+-- Switches every color and size of one product on or off. The group is
+-- identified by the product name and category of the given product.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE thefad.sp_set_product_group_active(
+    IN p_product_id integer,
+    IN p_active boolean
+)
+    LANGUAGE plpgsql
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+DECLARE
+    v_name VARCHAR;
+    v_cat  INT;
+BEGIN
+    SELECT product_name, category_id INTO v_name, v_cat
+      FROM thefad.product WHERE product_id = p_product_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Product not found.'; END IF;
+    UPDATE thefad.product SET is_active = p_active
+     WHERE product_name = v_name AND category_id = v_cat;
+END;
+$$;
+
+-- ---------------------------------------------------------------------
 -- sp_create_category   [main]
 -- Creates a category. The name is required and must be unique (a friendly
 -- message is shown on a duplicate), and the display order cannot be
@@ -333,12 +365,15 @@ $$;
 -- Lists all categories with the number of products in each, ordered by
 -- display order and then name.
 -- ---------------------------------------------------------------------
+DROP FUNCTION IF EXISTS thefad.fn_list_categories();
 CREATE OR REPLACE FUNCTION thefad.fn_list_categories(
+    p_include_inactive boolean DEFAULT false
 ) RETURNS TABLE(
     category_id integer,
     category_name character varying,
     display_order integer,
-    product_count bigint
+    product_count bigint,
+    is_active boolean
 )
     LANGUAGE plpgsql STABLE
     SET search_path TO 'thefad', 'public', 'pg_temp'
@@ -346,10 +381,11 @@ CREATE OR REPLACE FUNCTION thefad.fn_list_categories(
 #variable_conflict use_column
 BEGIN
     RETURN QUERY
-    SELECT c.category_id, c.category_name, c.display_order, COUNT(p.product_id)
+    SELECT c.category_id, c.category_name, c.display_order, COUNT(p.product_id), c.is_active
       FROM thefad.category c
       LEFT JOIN thefad.product p ON p.category_id = c.category_id
-     GROUP BY c.category_id, c.category_name, c.display_order
+     WHERE p_include_inactive OR c.is_active
+     GROUP BY c.category_id, c.category_name, c.display_order, c.is_active
      ORDER BY c.display_order, c.category_name;
 END;
 $$;
@@ -385,7 +421,9 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- sp_delete_category   [main]
--- Deletes a category, but only if no products still belong to it.
+-- Archives a category (soft delete: sets is_active = false) and switches
+-- off every product inside it, so the whole category leaves the shop. The
+-- rows are kept and Restore brings the category and its products back.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE thefad.sp_delete_category(
     IN p_category_id integer
@@ -394,11 +432,32 @@ CREATE OR REPLACE PROCEDURE thefad.sp_delete_category(
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM thefad.product WHERE category_id = p_category_id) THEN
-        RAISE EXCEPTION 'This category still has products. Move or deactivate them first.';
-    END IF;
-    DELETE FROM thefad.category WHERE category_id = p_category_id;
+    PERFORM 1 FROM thefad.category WHERE category_id = p_category_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Category not found.'; END IF;
+    UPDATE thefad.product SET is_active = false WHERE category_id = p_category_id AND is_active;
+    UPDATE thefad.category SET is_active = false WHERE category_id = p_category_id;
+END;
+$$;
+
+-- ---------------------------------------------------------------------
+-- sp_set_category_active   [supporting]
+-- Restores or archives a category without deleting the row. It mirrors the
+-- category's state onto its products, so restoring returns them to the shop.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE thefad.sp_set_category_active(
+    IN p_category_id integer,
+    IN p_active boolean
+)
+    LANGUAGE plpgsql
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+BEGIN
+    PERFORM 1 FROM thefad.category WHERE category_id = p_category_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Category not found.'; END IF;
+    UPDATE thefad.product SET is_active = COALESCE(p_active, false)
+     WHERE category_id = p_category_id
+       AND is_active IS DISTINCT FROM COALESCE(p_active, false);
+    UPDATE thefad.category SET is_active = COALESCE(p_active, false) WHERE category_id = p_category_id;
 END;
 $$;
 
@@ -456,7 +515,8 @@ BEGIN
 
     IF v_color IS NOT DISTINCT FROM v_p.color THEN
         INSERT INTO thefad.product_photo (product_id, image_id, sort_order)
-        SELECT p_new_id, ph.image_id, ph.sort_order FROM thefad.product_photo ph WHERE ph.product_id = p_product_id;
+        SELECT p_new_id, ph.image_id, ph.sort_order FROM thefad.product_photo ph
+         WHERE ph.product_id = p_product_id AND ph.removed_at IS NULL;
     END IF;
 END;
 $$;
@@ -487,7 +547,8 @@ CREATE OR REPLACE FUNCTION thefad.fn_get_product(
 BEGIN
     RETURN QUERY
     SELECT p.product_id, p.product_name, p.color, p.size, p.description,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1),
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1),
            p.base_price, p.category_id, p.current_stock, p.is_active
       FROM thefad.product p WHERE p.product_id = p_product_id;
 END;
@@ -519,7 +580,8 @@ BEGIN
     RETURN QUERY
     SELECT s.product_id, s.color, s.size, s.base_price, thefad.fn_effective_price(s.product_id),
            s.current_stock, s.is_active,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = s.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1)
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = s.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1)
       FROM thefad.product p
       JOIN thefad.product s ON s.product_name = p.product_name AND s.category_id = p.category_id
      WHERE p.product_id = p_product_id
@@ -585,7 +647,8 @@ BEGIN
                 WHERE (t.product_id = p_product_id
                        OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                            AND COALESCE(t.color, '') = COALESCE(v_color, '')))
-                  AND (SELECT COUNT(*) FROM thefad.product_photo ph WHERE ph.product_id = t.product_id) >= 8) THEN
+                  AND (SELECT COUNT(*) FROM thefad.product_photo ph
+                        WHERE ph.product_id = t.product_id AND ph.removed_at IS NULL) >= 8) THEN
         RAISE EXCEPTION 'A product can have up to 8 photos. Remove one first.';
     END IF;
 
@@ -594,7 +657,8 @@ BEGIN
 
     INSERT INTO thefad.product_photo (product_id, image_id, sort_order)
     SELECT t.product_id, p_image_id,
-           COALESCE((SELECT MAX(ph.sort_order) FROM thefad.product_photo ph WHERE ph.product_id = t.product_id), 0) + 1
+           COALESCE((SELECT MAX(ph.sort_order) FROM thefad.product_photo ph
+                      WHERE ph.product_id = t.product_id AND ph.removed_at IS NULL), 0) + 1
       FROM thefad.product t
      WHERE t.product_id = p_product_id
         OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
@@ -604,8 +668,8 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- sp_remove_product_photo   [supporting]
--- Unlinks a photo from a product (or from all matching variants). The
--- stored image is deleted once no product uses it.
+-- Unlinks a photo from a product (or from all matching variants) by
+-- stamping removed_at. The link row and the stored image bytes are kept.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE thefad.sp_remove_product_photo(
     IN p_product_id integer,
@@ -626,8 +690,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Product not found.';
     END IF;
-    DELETE FROM thefad.product_photo ph USING thefad.product t
+    UPDATE thefad.product_photo ph
+       SET removed_at = LOCALTIMESTAMP
+      FROM thefad.product t
      WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id
+       AND ph.removed_at IS NULL
        AND (t.product_id = p_product_id
             OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                 AND COALESCE(t.color, '') = COALESCE(v_color, '')));
@@ -635,10 +702,6 @@ BEGIN
     IF v_rows = 0 THEN
         RAISE EXCEPTION 'That photo is not on this product.';
     END IF;
-    -- delete the stored image once no product uses it
-    DELETE FROM thefad.product_image i
-     WHERE i.image_id = p_image_id
-       AND NOT EXISTS (SELECT 1 FROM thefad.product_photo ph WHERE ph.image_id = i.image_id);
 END;
 $$;
 
@@ -668,9 +731,9 @@ BEGIN
     END IF;
     UPDATE thefad.product_photo ph
        SET sort_order = COALESCE((SELECT MIN(x.sort_order) FROM thefad.product_photo x
-                                   WHERE x.product_id = ph.product_id), 0) - 1
+                                   WHERE x.product_id = ph.product_id AND x.removed_at IS NULL), 0) - 1
       FROM thefad.product t
-     WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id
+     WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id AND ph.removed_at IS NULL
        AND (t.product_id = p_product_id
             OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                 AND COALESCE(t.color, '') = COALESCE(v_color, '')));
@@ -698,7 +761,8 @@ CREATE OR REPLACE FUNCTION thefad.fn_list_product_photos(
 BEGIN
     RETURN QUERY
     SELECT ph.image_id, ph.sort_order FROM thefad.product_photo ph
-     WHERE ph.product_id = p_product_id ORDER BY ph.sort_order, ph.image_id;
+     WHERE ph.product_id = p_product_id AND ph.removed_at IS NULL
+     ORDER BY ph.sort_order, ph.image_id;
 END;
 $$;
 

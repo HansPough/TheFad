@@ -20,9 +20,17 @@
       {% for s in staff %}<option value="{{ s.user_id }}" {{ 'selected' if user_id == s.user_id }}>{{ s.first_name }} {{ s.last_name }}</option>{% endfor %}
     </select>
   </label>
-  <button class="btn" type="submit">Show</button>
+  <label class="filter-field">Status
+    <select name="status">
+      <option value="">All statuses</option>
+      {% for s in ['Allowed', 'In progress', 'Done', 'Not used'] %}<option value="{{ s }}" {{ 'selected' if status == s }}>{{ s }}</option>{% endfor %}
+    </select>
+  </label>
+  <input type="search" name="q" placeholder="Search staff name or note" value="{{ q }}">
+  <button class="btn" type="submit">Filter</button>
+  {% if q or status %}<a class="btn btn-quiet" href="{{ url_for('attendance.overtime', {start: start.isoformat(), end: end.isoformat(), user_id: user_id or None}) }}">Clear</a>{% endif %}
 </form>
-{% if rows %}
+{% if rows|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>Work date</th><th>Name</th><th>Overtime window</th><th>Grace</th><th>Status</th><th>Reason</th><th>Actions</th></tr></thead>
   <tbody>{% for r in rows %}
@@ -53,6 +61,6 @@
     </tr>{% endfor %}
   </tbody>
 </table></div>
-{% else %}<p class="empty">No overtime in this range. Use Allow overtime to add some.</p>{% endif %}
+{% else %}<p class="empty">{{ 'No overtime matches these filters.' if q or status else 'No overtime in this range. Use Allow overtime to add some.' }}</p>{% endif %}
 </div>
 {% endblock %}

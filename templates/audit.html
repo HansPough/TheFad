@@ -5,7 +5,7 @@
 <form class="toolbar" method="get">
   <input type="date" name="start" value="{{ filters.start }}" aria-label="From" required>
   <input type="date" name="end" value="{{ filters.end }}" aria-label="To" required>
-  <input name="actor" value="{{ filters.actor }}" placeholder="Staff username" aria-label="Staff username">
+  <input type="search" name="q" value="{{ filters.q }}" placeholder="Search name or username" aria-label="Search staff name or username">
   <select name="entity" aria-label="Record">
     <option value="">All records</option>
     {% for key, label in entities %}<option value="{{ key }}" {{ 'selected' if filters.entity == key }}>{{ label|capitalize }}</option>{% endfor %}
@@ -18,23 +18,16 @@
   <a class="btn btn-quiet" href="{{ url_for('audit.index') }}">Reset</a>
 </form>
 {% if rows|length %}<div class="table-wrap"><table class="table audit-table" data-pagination="server" data-offset="{{ (page - 1) * 50 }}">
-  <thead><tr><th>Time</th><th class="num">Event ID</th><th>Staff name</th><th>Role</th><th>Details</th></tr></thead>
+  <thead><tr><th>Time</th><th class="num">Event ID</th><th>Staff name / username</th><th>Role</th><th>Activity</th></tr></thead>
   <tbody>{% for r in rows %}
     <tr>
       <td class="date-cell">{{ r.time|dt }}</td>
       <td class="num id-cell">{{ r.audit_id }}</td>
       <td><strong>{{ r.name }}</strong><div class="muted small">{{ r.actor }}</div>{% if r.approved_by %}<div class="muted small">Approved by {{ r.approved_by }}</div>{% endif %}</td>
       <td><span class="badge">{{ r.role }}</span></td>
-      <td class="audit-details"><strong>{{ r.details }}</strong>{% if r.subject %} <span class="chip">{{ r.subject }}</span>{% endif %}
-        {% if r.changes|length %}<details class="audit-proof"><summary>Show details · {{ r.changes|length }} field{{ '' if r.changes|length == 1 else 's' }}</summary>
-          <ul class="audit-change-list">{% for change in r.changes %}
-            <li><span class="audit-field">{{ change.field }}</span><span class="audit-old{{ ' is-empty' if change.before == '—' }}"><span class="sr-only">Before </span>{{ change.before }}</span>{% if change.before != '—' %}<span class="audit-arrow" aria-hidden="true">→</span>{% endif %}<span class="audit-new"><span class="sr-only">After </span>{{ change.after }}</span></li>
-          {% endfor %}</ul>
-          <p class="audit-meta">Audit event #{{ r.audit_id }} · recorded {{ r.time|dt }}{% if r.approved_by %} · approved by {{ r.approved_by }}{% endif %}</p>
-        </details>{% else %}<p class="muted small">{{ 'Credential values are excluded from audit details.' if r.security_only else 'No field values were saved for this event; the log entry itself is the record.' }}</p>{% endif %}
-      </td>
+      <td class="audit-details"><strong>{{ r.details }}</strong>{% if r.subject %} <span class="chip">{{ r.subject }}</span>{% endif %}</td>
     </tr>{% endfor %}
   </tbody>
 </table></div>{% else %}<p class="empty">No changes match these filters.</p>{% endif %}
-<nav class="table-pagination" aria-label="Audit pages">{% if page > 1 %}<a class="btn btn-quiet" href="{{ url_for('audit.index', {page: page - 1, start: filters.start, end: filters.end, actor: filters.actor, entity: filters.entity, action: filters.action}) }}">Previous</a>{% endif %}<span>Page {{ page }} · {{ rows|length }} events</span>{% if more %}<a class="btn btn-quiet" href="{{ url_for('audit.index', {page: page + 1, start: filters.start, end: filters.end, actor: filters.actor, entity: filters.entity, action: filters.action}) }}">Next</a>{% endif %}</nav>
+<nav class="table-pagination" aria-label="Audit pages">{% if page > 1 %}<a class="btn btn-quiet" href="{{ url_for('audit.index', {page: page - 1, start: filters.start, end: filters.end, q: filters.q, entity: filters.entity, action: filters.action}) }}">Previous</a>{% endif %}<span>Page {{ page }} · {{ rows|length }} events</span>{% if more %}<a class="btn btn-quiet" href="{{ url_for('audit.index', {page: page + 1, start: filters.start, end: filters.end, q: filters.q, entity: filters.entity, action: filters.action}) }}">Next</a>{% endif %}</nav>
 {% endblock %}

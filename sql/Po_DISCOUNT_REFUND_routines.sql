@@ -14,7 +14,8 @@
 --  [UPDATE] DISCOUNT: Update Discount Details  ->  sp_update_discount
 --  [READ] DISCOUNT: View Discount  ->  fn_list_discounts (and fn_get_discount
 --      for one promo)
---  [DELETE] DISCOUNT: Delete Unused Discount  ->  sp_delete_unused_discount
+--  [DELETE] DISCOUNT: Deactivate Discount  ->  sp_delete_unused_discount
+--      (sets is_archived = true; keeps the row and sale history)
 --  [CREATE] REFUND: Process Refund  ->  sp_process_refund
 --  [READ] REFUND: View Refunds  ->  fn_list_refunds  (by date range)
 --  [READ] REFUND: View Refund Report by Date  ->  fn_refund_report
@@ -23,6 +24,11 @@
 --        order, use fn_sale_items (Pono), which shows the refunded quantity
 --        per item.
 --
+
+-- =====================================================================
+--  PREPARE (only matters on an older database; safe to repeat)
+-- =====================================================================
+ALTER TABLE thefad.discount ADD COLUMN IF NOT EXISTS is_archived BOOLEAN NOT NULL DEFAULT FALSE;
 
 -- =====================================================================
 --  MAIN ROUTINES
@@ -82,6 +88,7 @@ DECLARE v_d discount%ROWTYPE;
 BEGIN
     SELECT * INTO v_d FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
+    IF v_d.is_archived THEN RAISE EXCEPTION 'This promo was archived.'; END IF;
     IF p_end_now THEN
         -- end_date is inclusive; yesterday ends an active promo immediately.
         UPDATE discount SET end_date=GREATEST(start_date,CURRENT_DATE-1) WHERE discount_id=p_discount_id;
@@ -131,6 +138,7 @@ BEGIN
            string_agg(p.display_name, ', ' ORDER BY p.display_name)
       FROM thefad.discount d
       LEFT JOIN thefad.product p ON p.discount_id = d.discount_id
+     WHERE NOT d.is_archived
      GROUP BY d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date
      ORDER BY CASE WHEN CURRENT_DATE BETWEEN d.start_date AND d.end_date THEN 0
                    WHEN CURRENT_DATE < d.start_date THEN 1 ELSE 2 END,
@@ -139,10 +147,41 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------
+-- fn_list_deactivated_discounts   [supporting]
+-- Lists promos that were deactivated (is_archived = true). Deactivation
+-- unlinks their products, so the item count is zero; the row is kept for
+-- history and shown on the admin Deactivated tab.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION thefad.fn_list_deactivated_discounts(
+) RETURNS TABLE(
+    discount_id integer,
+    discount_name character varying,
+    discount_percentage integer,
+    start_date date,
+    end_date date,
+    status text,
+    products_linked bigint,
+    linked_products text
+)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
+           'Deactivated'::text, 0::bigint, NULL::text
+      FROM thefad.discount d
+     WHERE d.is_archived
+     ORDER BY d.end_date DESC, d.discount_id DESC;
+END;
+$$;
+
+-- ---------------------------------------------------------------------
 -- sp_delete_unused_discount   [main]
--- Deletes a promo only if no sale line has ever used it (otherwise it tells
--- the user to end it instead). Unlinks it from products first and restores
--- their base prices.
+-- Deactivates a promo (soft delete: sets is_archived = true). Unlinks it from
+-- products and restores their base prices; the promo row and any sale history
+-- that references it are kept.
 -- ---------------------------------------------------------------------
 CREATE OR REPLACE PROCEDURE thefad.sp_delete_unused_discount(
     IN p_discount_id integer
@@ -153,9 +192,8 @@ CREATE OR REPLACE PROCEDURE thefad.sp_delete_unused_discount(
 BEGIN
     PERFORM 1 FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
-    IF EXISTS(SELECT 1 FROM sale_item WHERE discount_id=p_discount_id) THEN RAISE EXCEPTION 'A sale uses this promo. End it instead.'; END IF;
     UPDATE product SET discount_id=NULL,current_price=base_price WHERE discount_id=p_discount_id;
-    DELETE FROM discount WHERE discount_id=p_discount_id;
+    UPDATE discount SET is_archived=TRUE WHERE discount_id=p_discount_id;
 END;
 $$;
 
@@ -320,7 +358,33 @@ BEGIN
     SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
            CASE WHEN CURRENT_DATE < d.start_date THEN 'Upcoming'
                 WHEN CURRENT_DATE > d.end_date THEN 'Ended' ELSE 'Active' END
-      FROM thefad.discount d WHERE d.discount_id = p_discount_id;
+      FROM thefad.discount d WHERE d.discount_id = p_discount_id AND NOT d.is_archived;
+END;
+$$;
+
+-- ---------------------------------------------------------------------
+-- fn_get_deactivated_discount   [supporting]
+-- Returns one deactivated promo by ID so its detail page stays readable.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION thefad.fn_get_deactivated_discount(
+    p_discount_id integer
+) RETURNS TABLE(
+    discount_id integer,
+    discount_name character varying,
+    discount_percentage integer,
+    start_date date,
+    end_date date,
+    status text
+)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
+           'Deactivated'::text
+      FROM thefad.discount d WHERE d.discount_id = p_discount_id AND d.is_archived;
 END;
 $$;
 
@@ -396,6 +460,9 @@ BEGIN
     SELECT * INTO v_d FROM thefad.discount WHERE discount_id = p_discount_id FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Promo not found.';
+    END IF;
+    IF v_d.is_archived THEN
+        RAISE EXCEPTION 'This promo was archived and cannot be applied.';
     END IF;
     IF v_d.end_date < CURRENT_DATE THEN
         RAISE EXCEPTION 'This promo has already ended, so it cannot be applied to products.';

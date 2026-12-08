@@ -22,7 +22,7 @@
   <section class="panel">
     <h2 class="flush">Sales, last 7 days</h2>
     <p class="muted small">{{ week_total|peso }} in total</p>
-    {% if bars %}
+    {% if bars|length %}
     <div class="chart" role="img" aria-label="Daily sales for the last 7 days">
       {% for b in bars %}
       <div class="bar-col" title="{{ b.day.strftime('%b %d') }}: {{ b.total|peso }}, {{ b.orders }} orders">
@@ -37,7 +37,7 @@
 
   <section class="panel">
     <h2 class="flush">Best sellers this week</h2>
-    {% if top %}
+    {% if top|length %}
     <ol class="top-list">
       {% for t in top %}<li><span class="top-name">{{ t.product_name }}</span>
         <span class="muted small">{{ t.units }} sold</span><span class="top-rev">{{ t.revenue|peso }}</span></li>{% endfor %}

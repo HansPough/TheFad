@@ -11,13 +11,25 @@ import { roleRequired } from '../shared/auth.js';
 
 /** Category list screen. Used for the plain GET and to re-show the page after a failed POST. */
 async function showCategories(req, res, status = 200) {
+  const q = String(req.query.q || '').trim();
+  const needle = q.toLowerCase();
+  const shownStatus = ['active', 'deactivated'].includes(req.query.status) ? req.query.status : '';
   let categories = [];
+  let total = 0;
   try {
-    categories = await db.callFunction('fn_list_categories');
+    categories = await db.callFunction('fn_list_categories', true);
+    total = categories.length;
+    categories = categories.filter((category) => {
+      const active = category.is_active === undefined ? true : Boolean(category.is_active);
+      return (!needle || `${category.category_name} ${category.category_id}`.toLowerCase().includes(needle))
+        && (!shownStatus || active === (shownStatus === 'active'));
+    });
   } catch (error) {
     flash(req, 'error', error.message);
   }
-  return renderPage(req, res, 'admin/categories.html', { categories }, status);
+  return renderPage(req, res, 'admin/categories.html', {
+    categories, q, status: shownStatus, total,
+  }, status);
 }
 
 /** Runs one category change: success flashes and redirects, failure flashes and re-shows the list. */
@@ -248,6 +260,17 @@ export default function register(router) {
     return res.redirect(backTo(req));
   });
 
+  router.post('/admin/products/:product_id(\\d+)/active-group', 'admin_products.set_group_active', roleRequired('AD'), async (req, res) => {
+    const active = req.body.active === '1';
+    try {
+      await db.callProcedure('sp_set_product_group_active', Number(req.params.product_id), active);
+      flash(req, 'success', active ? 'Product group reactivated. All colors and sizes are back in the shop.' : 'Product group deactivated. All colors and sizes left the shop.');
+    } catch (error) {
+      flash(req, 'error', error.message);
+    }
+    return res.redirect(backTo(req));
+  });
+
   // -------------------------------------------------------------- categories
   router.get('/admin/products/categories', 'admin_products.categories', roleRequired('AD'),
     (req, res) => showCategories(req, res));
@@ -264,7 +287,14 @@ export default function register(router) {
     )));
 
   router.post('/admin/products/categories/:category_id(\\d+)/delete', 'admin_products.delete_category', roleRequired('AD'),
-    (req, res) => changeCategory(req, res, 'Category deleted.', () => db.callProcedure(
+    (req, res) => changeCategory(req, res, 'Category deactivated. Its products left the shop.', () => db.callProcedure(
       'sp_delete_category', Number(req.params.category_id),
+    )));
+
+  router.post('/admin/products/categories/:category_id(\\d+)/active', 'admin_products.set_category_active', roleRequired('AD'),
+    (req, res) => changeCategory(req, res, req.body.active === '1'
+      ? 'Category restored. Its products return to the shop.'
+      : 'Category deactivated. Its products left the shop.', () => db.callProcedure(
+      'sp_set_category_active', Number(req.params.category_id), req.body.active === '1',
     )));
 }

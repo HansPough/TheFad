@@ -59,6 +59,7 @@ CREATE TABLE thefad.category (
     category_id integer NOT NULL,
     category_name character varying(50) NOT NULL,
     display_order integer DEFAULT 0 NOT NULL,
+    is_active boolean DEFAULT true NOT NULL,
     CONSTRAINT chk_category_display_order CHECK ((display_order >= 0)),
     CONSTRAINT chk_category_name CHECK ((length(TRIM(BOTH FROM category_name)) > 0))
 );
@@ -86,6 +87,7 @@ CREATE TABLE thefad.discount (
     discount_percentage integer DEFAULT 0 NOT NULL,
     start_date date NOT NULL,
     end_date date NOT NULL,
+    is_archived boolean DEFAULT false NOT NULL,
     CONSTRAINT chk_discount_dates CHECK ((end_date >= start_date)),
     CONSTRAINT chk_discount_percentage CHECK (((discount_percentage >= 0) AND (discount_percentage <= 100)))
 );
@@ -121,6 +123,7 @@ CREATE TABLE thefad.overtime_permit (
     note character varying(200),
     created_by integer,
     created_at timestamp without time zone DEFAULT LOCALTIMESTAMP(0) NOT NULL,
+    cancelled_at timestamp without time zone,
     CONSTRAINT overtime_permit_check CHECK ((end_time > start_time)),
     CONSTRAINT overtime_permit_grace_minutes_check CHECK (((grace_minutes >= 0) AND (grace_minutes <= 120)))
 );
@@ -162,7 +165,8 @@ CREATE TABLE thefad.product_image (
 CREATE TABLE thefad.product_photo (
     product_id integer NOT NULL,
     image_id integer NOT NULL,
-    sort_order integer DEFAULT 0 NOT NULL
+    sort_order integer DEFAULT 0 NOT NULL,
+    removed_at timestamp without time zone
 );
 
 CREATE TABLE thefad.refund (
@@ -661,6 +665,22 @@ $$;
 
 --
 
+CREATE FUNCTION thefad.fn_search_audit_logs(p_start date, p_end date, p_actor text, p_entity text, p_action text, p_search text, p_offset integer) RETURNS SETOF thefad.change_audit
+    LANGUAGE sql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+    SELECT * FROM change_audit WHERE occurred_at >= p_start AND occurred_at < p_end + 1
+      AND (p_actor IS NULL OR actor ILIKE '%' || p_actor || '%')
+      AND (p_entity IS NULL OR entity = p_entity) AND (p_action IS NULL OR action = p_action)
+      AND (p_search IS NULL
+           OR actor ILIKE '%' || p_search || '%'
+           OR COALESCE(actor_name, '') ILIKE '%' || p_search || '%')
+    ORDER BY occurred_at DESC, audit_id DESC LIMIT 51 OFFSET GREATEST(0, p_offset);
+$$;
+
+
+--
+
 CREATE FUNCTION thefad.fn_audit_snapshot(p_row jsonb) RETURNS jsonb
     LANGUAGE sql IMMUTABLE
     AS $$
@@ -766,7 +786,23 @@ BEGIN
     SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
            CASE WHEN CURRENT_DATE < d.start_date THEN 'Upcoming'
                 WHEN CURRENT_DATE > d.end_date THEN 'Ended' ELSE 'Active' END
-      FROM thefad.discount d WHERE d.discount_id = p_discount_id;
+      FROM thefad.discount d WHERE d.discount_id = p_discount_id AND NOT d.is_archived;
+END;
+$$;
+
+
+--
+
+CREATE FUNCTION thefad.fn_get_deactivated_discount(p_discount_id integer) RETURNS TABLE(discount_id integer, discount_name character varying, discount_percentage integer, start_date date, end_date date, status text)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
+           'Deactivated'::text
+      FROM thefad.discount d WHERE d.discount_id = p_discount_id AND d.is_archived;
 END;
 $$;
 
@@ -812,7 +848,8 @@ CREATE FUNCTION thefad.fn_get_product(p_product_id integer) RETURNS TABLE(produc
 BEGIN
     RETURN QUERY
     SELECT p.product_id, p.product_name, p.color, p.size, p.description,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1),
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1),
            p.base_price, p.category_id, p.current_stock, p.is_active
       FROM thefad.product p WHERE p.product_id = p_product_id;
 END;
@@ -921,17 +958,18 @@ $$;
 
 --
 
-CREATE FUNCTION thefad.fn_list_categories() RETURNS TABLE(category_id integer, category_name character varying, display_order integer, product_count bigint)
+CREATE FUNCTION thefad.fn_list_categories(p_include_inactive boolean DEFAULT false) RETURNS TABLE(category_id integer, category_name character varying, display_order integer, product_count bigint, is_active boolean)
     LANGUAGE plpgsql STABLE
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
 #variable_conflict use_column
 BEGIN
     RETURN QUERY
-    SELECT c.category_id, c.category_name, c.display_order, COUNT(p.product_id)
+    SELECT c.category_id, c.category_name, c.display_order, COUNT(p.product_id), c.is_active
       FROM thefad.category c
       LEFT JOIN thefad.product p ON p.category_id = c.category_id
-     GROUP BY c.category_id, c.category_name, c.display_order
+     WHERE p_include_inactive OR c.is_active
+     GROUP BY c.category_id, c.category_name, c.display_order, c.is_active
      ORDER BY c.display_order, c.category_name;
 END;
 $$;
@@ -953,10 +991,29 @@ BEGIN
            string_agg(p.display_name, ', ' ORDER BY p.display_name)
       FROM thefad.discount d
       LEFT JOIN thefad.product p ON p.discount_id = d.discount_id
+     WHERE NOT d.is_archived
      GROUP BY d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date
      ORDER BY CASE WHEN CURRENT_DATE BETWEEN d.start_date AND d.end_date THEN 0
                    WHEN CURRENT_DATE < d.start_date THEN 1 ELSE 2 END,
               d.start_date DESC, d.discount_id DESC;
+END;
+$$;
+
+
+--
+
+CREATE FUNCTION thefad.fn_list_deactivated_discounts() RETURNS TABLE(discount_id integer, discount_name character varying, discount_percentage integer, start_date date, end_date date, status text, products_linked bigint, linked_products text)
+    LANGUAGE plpgsql STABLE
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    SELECT d.discount_id, d.discount_name, d.discount_percentage, d.start_date, d.end_date,
+           'Deactivated'::text, 0::bigint, NULL::text
+      FROM thefad.discount d
+     WHERE d.is_archived
+     ORDER BY d.end_date DESC, d.discount_id DESC;
 END;
 $$;
 
@@ -993,7 +1050,8 @@ BEGIN
     RETURN QUERY
     SELECT p.permit_id, p.user_id, u.first_name || ' ' || u.last_name, p.work_date, p.start_time, p.end_time,
            p.grace_minutes, p.note,
-           CASE WHEN t.dtr_id IS NOT NULL AND t.time_out IS NULL THEN 'In progress'
+           CASE WHEN p.cancelled_at IS NOT NULL THEN 'Cancelled'
+                WHEN t.dtr_id IS NOT NULL AND t.time_out IS NULL THEN 'In progress'
                 WHEN t.dtr_id IS NOT NULL THEN 'Done'
                 WHEN (p.work_date + p.end_time) < LOCALTIMESTAMP THEN 'Not used'
                 ELSE 'Allowed' END,
@@ -1017,7 +1075,8 @@ CREATE FUNCTION thefad.fn_list_product_photos(p_product_id integer) RETURNS TABL
 BEGIN
     RETURN QUERY
     SELECT ph.image_id, ph.sort_order FROM thefad.product_photo ph
-     WHERE ph.product_id = p_product_id ORDER BY ph.sort_order, ph.image_id;
+     WHERE ph.product_id = p_product_id AND ph.removed_at IS NULL
+     ORDER BY ph.sort_order, ph.image_id;
 END;
 $$;
 
@@ -1032,7 +1091,8 @@ CREATE FUNCTION thefad.fn_list_products(p_search text DEFAULT NULL::text, p_cate
 BEGIN
     RETURN QUERY
     SELECT p.product_id, p.product_name, p.color, p.size, p.display_name, p.description,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1),
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = p.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1),
            p.base_price,
            CASE WHEN d.discount_id IS NULL THEN p.base_price ELSE p.current_price END,
            p.current_stock, p.category_id, c.category_name, d.discount_name, d.discount_percentage, p.is_active
@@ -1041,7 +1101,7 @@ BEGIN
       LEFT JOIN thefad.discount d
              ON d.discount_id = p.discount_id
             AND CURRENT_DATE BETWEEN d.start_date AND d.end_date
-     WHERE (p_include_inactive OR p.is_active)
+     WHERE (p_include_inactive OR (p.is_active AND c.is_active))
        AND (p_category_id IS NULL OR p.category_id = p_category_id)
        AND (p_search IS NULL
             OR (btrim(p_search) ~ '^[0-9]+$' AND p.product_id = btrim(p_search)::int)
@@ -1128,7 +1188,8 @@ BEGIN
     RETURN QUERY
     SELECT s.product_id, s.color, s.size, s.base_price, thefad.fn_effective_price(s.product_id),
            s.current_stock, s.is_active,
-           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = s.product_id ORDER BY ph.sort_order, ph.image_id LIMIT 1)
+           (SELECT ph.image_id FROM thefad.product_photo ph WHERE ph.product_id = s.product_id
+              AND ph.removed_at IS NULL ORDER BY ph.sort_order, ph.image_id LIMIT 1)
       FROM thefad.product p
       JOIN thefad.product s ON s.product_name = p.product_name AND s.category_id = p.category_id
      WHERE p.product_id = p_product_id
@@ -1188,7 +1249,7 @@ BEGIN
            t.dtr_id, t.time_in, t.time_out
       FROM thefad.overtime_permit p
       LEFT JOIN thefad.daily_time_record t ON t.permit_id = p.permit_id
-     WHERE p.user_id = p_user_id AND p.work_date >= CURRENT_DATE
+     WHERE p.user_id = p_user_id AND p.work_date >= CURRENT_DATE AND p.cancelled_at IS NULL
      ORDER BY p.work_date;
 END;
 $$;
@@ -1403,7 +1464,8 @@ BEGIN
                 WHERE (t.product_id = p_product_id
                        OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                            AND COALESCE(t.color, '') = COALESCE(v_color, '')))
-                  AND (SELECT COUNT(*) FROM thefad.product_photo ph WHERE ph.product_id = t.product_id) >= 8) THEN
+                  AND (SELECT COUNT(*) FROM thefad.product_photo ph
+                        WHERE ph.product_id = t.product_id AND ph.removed_at IS NULL) >= 8) THEN
         RAISE EXCEPTION 'A product can have up to 8 photos. Remove one first.';
     END IF;
 
@@ -1412,7 +1474,8 @@ BEGIN
 
     INSERT INTO thefad.product_photo (product_id, image_id, sort_order)
     SELECT t.product_id, p_image_id,
-           COALESCE((SELECT MAX(ph.sort_order) FROM thefad.product_photo ph WHERE ph.product_id = t.product_id), 0) + 1
+           COALESCE((SELECT MAX(ph.sort_order) FROM thefad.product_photo ph
+                      WHERE ph.product_id = t.product_id AND ph.removed_at IS NULL), 0) + 1
       FROM thefad.product t
      WHERE t.product_id = p_product_id
         OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
@@ -1463,7 +1526,8 @@ BEGIN
 
     IF v_color IS NOT DISTINCT FROM v_p.color THEN
         INSERT INTO thefad.product_photo (product_id, image_id, sort_order)
-        SELECT p_new_id, ph.image_id, ph.sort_order FROM thefad.product_photo ph WHERE ph.product_id = p_product_id;
+        SELECT p_new_id, ph.image_id, ph.sort_order FROM thefad.product_photo ph
+         WHERE ph.product_id = p_product_id AND ph.removed_at IS NULL;
     END IF;
 END;
 $$;
@@ -1521,7 +1585,17 @@ BEGIN
             NULLIF(trim(p_note), ''), p_admin_id)
     RETURNING permit_id INTO p_permit_id;
 EXCEPTION WHEN unique_violation THEN
-    RAISE EXCEPTION 'That person already has overtime on that day. Edit it instead.';
+    -- A cancelled permit still occupies the day, so allowing it again restores that row.
+    UPDATE thefad.overtime_permit p
+       SET start_time = p_start, end_time = p_end,
+           grace_minutes = COALESCE(p_grace_minutes, p.grace_minutes),
+           note = NULLIF(trim(p_note), ''), created_by = p_admin_id,
+           created_at = LOCALTIMESTAMP, cancelled_at = NULL
+     WHERE p.user_id = p_user_id AND p.work_date = p_work_date AND p.cancelled_at IS NOT NULL
+     RETURNING p.permit_id INTO p_permit_id;
+    IF p_permit_id IS NULL THEN
+        RAISE EXCEPTION 'That person already has overtime on that day. Edit it instead.';
+    END IF;
 END;
 $$;
 
@@ -1541,6 +1615,9 @@ BEGIN
     SELECT * INTO v_d FROM thefad.discount WHERE discount_id = p_discount_id FOR UPDATE;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Promo not found.';
+    END IF;
+    IF v_d.is_archived THEN
+        RAISE EXCEPTION 'This promo was archived and cannot be applied.';
     END IF;
     IF v_d.end_date < CURRENT_DATE THEN
         RAISE EXCEPTION 'This promo has already ended, so it cannot be applied to products.';
@@ -1585,12 +1662,17 @@ CREATE PROCEDURE thefad.sp_cancel_overtime(IN p_permit_id integer)
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
 BEGIN
+    PERFORM 1 FROM thefad.overtime_permit WHERE permit_id = p_permit_id FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Overtime not found.';
+    END IF;
     IF EXISTS (SELECT 1 FROM thefad.daily_time_record WHERE permit_id = p_permit_id) THEN
         RAISE EXCEPTION 'This overtime has already started, so it cannot be cancelled.';
     END IF;
-    DELETE FROM thefad.overtime_permit WHERE permit_id = p_permit_id;
+    UPDATE thefad.overtime_permit SET cancelled_at = LOCALTIMESTAMP
+     WHERE permit_id = p_permit_id AND cancelled_at IS NULL;
     IF NOT FOUND THEN
-        RAISE EXCEPTION 'Overtime not found.';
+        RAISE EXCEPTION 'This overtime is already cancelled.';
     END IF;
 END;
 $$;
@@ -1924,11 +2006,24 @@ CREATE PROCEDURE thefad.sp_delete_category(IN p_category_id integer)
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
 BEGIN
-    IF EXISTS (SELECT 1 FROM thefad.product WHERE category_id = p_category_id) THEN
-        RAISE EXCEPTION 'This category still has products. Move or deactivate them first.';
-    END IF;
-    DELETE FROM thefad.category WHERE category_id = p_category_id;
+    PERFORM 1 FROM thefad.category WHERE category_id = p_category_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Category not found.'; END IF;
+    UPDATE thefad.product SET is_active = false WHERE category_id = p_category_id AND is_active;
+    UPDATE thefad.category SET is_active = false WHERE category_id = p_category_id;
+END;
+$$;
+
+CREATE PROCEDURE thefad.sp_set_category_active(IN p_category_id integer, IN p_active boolean)
+    LANGUAGE plpgsql
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+BEGIN
+    PERFORM 1 FROM thefad.category WHERE category_id = p_category_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Category not found.'; END IF;
+    UPDATE thefad.product SET is_active = COALESCE(p_active, false)
+     WHERE category_id = p_category_id
+       AND is_active IS DISTINCT FROM COALESCE(p_active, false);
+    UPDATE thefad.category SET is_active = COALESCE(p_active, false) WHERE category_id = p_category_id;
 END;
 $$;
 
@@ -1942,9 +2037,8 @@ CREATE PROCEDURE thefad.sp_delete_unused_discount(IN p_discount_id integer)
 BEGIN
     PERFORM 1 FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
-    IF EXISTS(SELECT 1 FROM sale_item WHERE discount_id=p_discount_id) THEN RAISE EXCEPTION 'A sale uses this promo. End it instead.'; END IF;
     UPDATE product SET discount_id=NULL,current_price=base_price WHERE discount_id=p_discount_id;
-    DELETE FROM discount WHERE discount_id=p_discount_id;
+    UPDATE discount SET is_archived=TRUE WHERE discount_id=p_discount_id;
 END;
 $$;
 
@@ -1977,7 +2071,8 @@ DECLARE
     v_start TIMESTAMP;
     v_end   TIMESTAMP;
 BEGIN
-    SELECT * INTO v_p FROM thefad.overtime_permit p WHERE p.user_id = p_user_id AND p.work_date = v_now::date;
+    SELECT * INTO v_p FROM thefad.overtime_permit p
+     WHERE p.user_id = p_user_id AND p.work_date = v_now::date AND p.cancelled_at IS NULL;
     IF NOT FOUND THEN
         RAISE EXCEPTION 'You have no overtime allowed today.';
     END IF;
@@ -2093,8 +2188,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'Product not found.';
     END IF;
-    DELETE FROM thefad.product_photo ph USING thefad.product t
+    UPDATE thefad.product_photo ph
+       SET removed_at = LOCALTIMESTAMP
+      FROM thefad.product t
      WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id
+       AND ph.removed_at IS NULL
        AND (t.product_id = p_product_id
             OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                 AND COALESCE(t.color, '') = COALESCE(v_color, '')));
@@ -2102,10 +2200,6 @@ BEGIN
     IF v_rows = 0 THEN
         RAISE EXCEPTION 'That photo is not on this product.';
     END IF;
-    -- delete the stored image once no product uses it
-    DELETE FROM thefad.product_image i
-     WHERE i.image_id = p_image_id
-       AND NOT EXISTS (SELECT 1 FROM thefad.product_photo ph WHERE ph.image_id = i.image_id);
 END;
 $$;
 
@@ -2223,9 +2317,9 @@ BEGIN
     END IF;
     UPDATE thefad.product_photo ph
        SET sort_order = COALESCE((SELECT MIN(x.sort_order) FROM thefad.product_photo x
-                                   WHERE x.product_id = ph.product_id), 0) - 1
+                                   WHERE x.product_id = ph.product_id AND x.removed_at IS NULL), 0) - 1
       FROM thefad.product t
-     WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id
+     WHERE ph.image_id = p_image_id AND ph.product_id = t.product_id AND ph.removed_at IS NULL
        AND (t.product_id = p_product_id
             OR (COALESCE(p_apply_all, FALSE) AND t.product_name = v_name AND t.category_id = v_cat
                 AND COALESCE(t.color, '') = COALESCE(v_color, '')));
@@ -2262,6 +2356,25 @@ CREATE PROCEDURE thefad.sp_set_product_active(IN p_product_id integer, IN p_acti
 BEGIN
     UPDATE thefad.product SET is_active = p_active WHERE product_id = p_product_id;
     IF NOT FOUND THEN RAISE EXCEPTION 'Product not found.'; END IF;
+END;
+$$;
+
+
+---
+
+CREATE PROCEDURE thefad.sp_set_product_group_active(IN p_product_id integer, IN p_active boolean)
+    LANGUAGE plpgsql
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+DECLARE
+    v_name VARCHAR;
+    v_cat  INT;
+BEGIN
+    SELECT product_name, category_id INTO v_name, v_cat
+      FROM thefad.product WHERE product_id = p_product_id;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Product not found.'; END IF;
+    UPDATE thefad.product SET is_active = p_active
+     WHERE product_name = v_name AND category_id = v_cat;
 END;
 $$;
 
@@ -2353,6 +2466,7 @@ DECLARE v_d discount%ROWTYPE;
 BEGIN
     SELECT * INTO v_d FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
+    IF v_d.is_archived THEN RAISE EXCEPTION 'This promo was archived.'; END IF;
     IF p_end_now THEN
         -- end_date is inclusive; yesterday ends an active promo immediately.
         UPDATE discount SET end_date=GREATEST(start_date,CURRENT_DATE-1) WHERE discount_id=p_discount_id;
@@ -2425,6 +2539,7 @@ DECLARE v_p overtime_permit%ROWTYPE;
 BEGIN
     SELECT * INTO v_p FROM overtime_permit WHERE permit_id=p_permit_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Overtime not found.'; END IF;
+    IF v_p.cancelled_at IS NOT NULL THEN RAISE EXCEPTION 'This overtime was cancelled. Allow it again to restore it.'; END IF;
     IF p_start IS NULL OR p_end IS NULL OR p_end <= p_start OR p_end - p_start > INTERVAL '8 hours' THEN RAISE EXCEPTION 'Choose an overtime window of up to 8 hours.'; END IF;
     IF COALESCE(p_grace_minutes,0) NOT BETWEEN 0 AND 120 THEN RAISE EXCEPTION 'Grace must be 0–120 minutes.'; END IF;
     IF EXISTS(SELECT 1 FROM daily_time_record WHERE permit_id=p_permit_id) THEN

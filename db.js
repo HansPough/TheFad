@@ -160,6 +160,18 @@ export async function middleName(userId) {
   });
 }
 
+/** True when another account already uses that username. */
+export async function usernameTaken(userId, username) {
+  return withClient(async (client) => {
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM ${config.dbSchema}.users
+        WHERE lower(username) = lower($1) AND user_id <> $2`,
+      [username, userId],
+    );
+    return rowCount > 0;
+  });
+}
+
 /** Renames one staff account. False when another account already uses that username. */
 export async function updateUsername(userId, username) {
   return withClient(async (client) => {

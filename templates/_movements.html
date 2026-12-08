@@ -1,4 +1,4 @@
-{% if rows %}
+{% if rows|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>When</th>{% if not product %}<th>Product</th><th class="num">Product ID</th>{% endif %}<th>Type</th><th class="num">Change</th><th class="num">Balance</th><th>By</th><th>Order ID</th></tr></thead>
   <tbody>{% for r in rows %}

@@ -6,18 +6,18 @@
   <div><a class="btn btn-quiet" href="{{ url_for('inventory.history') }}">Stock history</a></div>
 </div>
 <form class="toolbar" method="get">
-  <input type="search" name="q" placeholder="Search products" value="{{ q }}">
+  <input type="search" name="q" placeholder="Search product name or ID" value="{{ q }}">
   <select name="category" aria-label="Category">
     <option value="">All categories</option>
     {% for c in categories %}<option value="{{ c }}" {{ 'selected' if category == c }}>{{ c }}</option>{% endfor %}
   </select>
-  <label class="field-inline">Low means <span class="muted">at or below</span>
+  <label class="field-inline">Stocks below
     <input type="number" name="max" min="0" value="{{ limit }}" class="narrow" aria-label="Low stock level"></label>
   <label class="toggle"><input type="checkbox" name="low" value="1" {{ 'checked' if low_only }}><span>Low stock only</span></label>
   <button class="btn" type="submit">Filter</button>
   {% if q or category or low_only %}<a class="btn btn-quiet" href="{{ url_for('inventory.index') }}">Clear</a>{% endif %}
 </form>
-{% if items %}
+{% if items|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>Product</th><th class="num">Product ID</th><th>Category</th><th class="num">In stock</th><th class="actions-head">Actions</th></tr></thead>
   <tbody>

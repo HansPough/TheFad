@@ -39,15 +39,37 @@ export default function register(router) {
   // DB: fn_refund_report(start, end), fn_list_refunds(start, end)
   router.get('/admin/refunds', 'refunds.index', roleRequired('AD'), async (req, res) => {
     const { startText, endText, start, end } = readRange(req);
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const method = ['Cash', 'GCash'].includes(req.query.method) ? req.query.method : '';
     let report = [];
     let refunds = [];
     try {
       report = await db.callFunction('fn_refund_report', startText, endText);
       refunds = await db.callFunction('fn_list_refunds', startText, endText);
+      if (method) {
+        const scoped = report.filter((row) => row.refund_method === method);
+        const sum = (key) => scoped.reduce((total, row) => total + Number(row[key] ?? 0), 0);
+        report = [...scoped, {
+          refund_method: 'TOTAL',
+          refund_count: sum('refund_count'),
+          units_refunded: sum('units_refunded'),
+          total_refunded: sum('total_refunded'),
+          gross_sales: null,
+          net_sales: null,
+        }];
+        refunds = refunds.filter((refund) => refund.refund_method === method);
+      }
+      if (needle) {
+        refunds = refunds.filter((refund) => [
+          refund.refund_id, refund.sale_id, `#${refund.sale_id}`, refund.product_name,
+          refund.processed_by,
+        ].some((value) => String(value ?? '').toLowerCase().includes(needle)));
+      }
     } catch (error) {
       flash(req, 'error', error.message);
     }
-    return renderPage(req, res, 'admin/refunds.html', { start, end, report, refunds });
+    return renderPage(req, res, 'admin/refunds.html', { start, end, q, method, report, refunds });
   });
 
   // Reads ?sale_id= and redirects to the refund page; no database call.

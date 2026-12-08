@@ -66,13 +66,32 @@ async function staffForm(req, res, person, editing, userId, status = 200) {
 
 export default function register(router) {
   router.get('/admin/staff', 'admin_staff.index', roleRequired('AD'), async (req, res) => {
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const role = ['CA', 'AD'].includes(req.query.role) ? req.query.role : '';
+    const status = ['active', 'inactive'].includes(req.query.status) ? req.query.status : '';
+    const stations = await stationChoices();
+    const station = stations.includes(req.query.station) ? req.query.station : '';
     let staff = [];
+    let total = 0;
     try {
       staff = await db.callFunction('fn_list_staff');
+      total = staff.length;
+      staff = staff.filter((person) => {
+        const haystack = [
+          person.first_name, person.last_name, person.username, person.email,
+          person.user_type === 'AD' ? 'Manager' : 'Cashier',
+        ].map((value) => String(value ?? '').toLowerCase()).join(' ');
+        const active = Boolean(person.is_active);
+        return (!needle || haystack.includes(needle))
+          && (!role || person.user_type === role)
+          && (!status || active === (status === 'active'))
+          && (!station || String(person.station || '').trim() === station);
+      });
     } catch (error) {
       flash(req, 'error', error.message);
     }
-    return renderPage(req, res, 'admin/staff.html', { staff });
+    return renderPage(req, res, 'admin/staff.html', { staff, q, role, status, station, stations, total });
   });
 
   router.get('/admin/staff/new', 'admin_staff.new', roleRequired('AD'), (req, res) => (
@@ -138,7 +157,8 @@ export default function register(router) {
     try {
       const person = await db.callFunctionOne('fn_get_staff', userId);
       if (!person) throw new ValidationError('That staff member does not exist.');
-      if (values.username !== person.username && !await db.updateUsername(userId, values.username)) {
+      const rename = values.username !== person.username;
+      if (rename && await db.usernameTaken(userId, values.username)) {
         throw new ValidationError('That username is already in use.');
       }
       await db.callProcedure(
@@ -152,6 +172,7 @@ export default function register(router) {
         values.station,
         values.hired_on,
       );
+      if (rename) await db.updateUsername(userId, values.username);
       if (userId === req.session.user_id) {
         req.session.username = values.username;
         req.session.display_name = `${values.first_name} ${values.last_name}`.trim();

@@ -103,10 +103,17 @@ export default function register(router) {
       const me = await db.callFunctionOne('fn_get_staff', req.session.user_id);
       station = String(me?.station || '').trim();
     } catch { /* station is optional */ }
-    return renderPage(req, res, 'attendance.html', {
-      ...attendanceView(rows, permits, rules, req.staffAccess, now),
-      station,
-    });
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const status = ['Present', 'Late', 'Absent'].includes(req.query.status) ? req.query.status : '';
+    const view = attendanceView(rows, permits, rules, req.staffAccess, now);
+    if (status) view.rows = view.rows.filter((row) => row.status === status);
+    if (needle) {
+      view.rows = view.rows.filter((row) => [
+        row.dtr_id, row.note,
+      ].some((value) => String(value ?? '').toLowerCase().includes(needle)));
+    }
+    return renderPage(req, res, 'attendance.html', { ...view, station, q, status });
   });
 
   router.post('/attendance/clock-in', 'attendance.clock_in', loginRequired, async (req, res) => {
@@ -164,13 +171,24 @@ export default function register(router) {
     } catch (error) {
       flash(req, 'error', error.message);
     }
-    const view = attendanceBoardView(rows, userId);
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const status = ['Present', 'Late', 'Absent', 'Not in yet'].includes(req.query.status) ? req.query.status : '';
+    let boardRows = status ? rows.filter((row) => row.status === status) : rows;
+    if (needle) {
+      boardRows = boardRows.filter((row) => [
+        row.full_name, row.note, row.dtr_id,
+      ].some((value) => String(value ?? '').toLowerCase().includes(needle)));
+    }
+    const view = attendanceBoardView(boardRows, userId);
     return renderPage(req, res, 'attendance_everyone.html', {
       tab: 'everyone',
       start: range.start,
       end: range.end,
       staff: activeStaff(staff),
       user_id: userId || '',
+      q,
+      status,
       presets: [
         ['Today', now, now],
         ['Last 7 days', addDays(now, -6), now],
@@ -302,12 +320,23 @@ export default function register(router) {
       flash(req, 'error', error.message);
     }
     if (userId) rows = rows.filter((row) => Number(row.user_id) === userId);
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const status = ['Allowed', 'In progress', 'Done', 'Not used'].includes(req.query.status) ? req.query.status : '';
+    if (status) rows = rows.filter((row) => row.status === status);
+    if (needle) {
+      rows = rows.filter((row) => [
+        row.full_name, row.note,
+      ].some((value) => String(value ?? '').toLowerCase().includes(needle)));
+    }
     return renderPage(req, res, 'overtime.html', {
       tab: 'overtime',
       start: range.start,
       end: range.end,
       staff: activeStaff(staff),
       user_id: userId || '',
+      q,
+      status,
       rows,
     });
   });

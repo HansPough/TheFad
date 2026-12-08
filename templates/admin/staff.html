@@ -6,7 +6,26 @@
   <h1>Staff</h1>
   <div><a class="btn" href="{{ url_for('admin_staff.new') }}">Add staff</a></div>
 </div>
-{% if staff %}
+<form class="toolbar" method="get">
+  <input type="search" name="q" placeholder="Search full name, username, email" value="{{ q }}">
+  <select name="role" aria-label="Role">
+    <option value="">All roles</option>
+    <option value="AD" {{ 'selected' if role == 'AD' }}>Manager</option>
+    <option value="CA" {{ 'selected' if role == 'CA' }}>Cashier</option>
+  </select>
+  <select name="status" aria-label="Account status">
+    <option value="">All accounts</option>
+    <option value="active" {{ 'selected' if status == 'active' }}>Active</option>
+    <option value="inactive" {{ 'selected' if status == 'inactive' }}>Inactive</option>
+  </select>
+  <select name="station" aria-label="Station">
+    <option value="">All stations</option>
+    {% for s in stations %}<option value="{{ s }}" {{ 'selected' if station == s }}>{{ s }}</option>{% endfor %}
+  </select>
+  <button class="btn btn-quiet" type="submit">Filter</button>
+  {% if q or role or status or station %}<a class="btn btn-quiet" href="{{ url_for('admin_staff.index') }}">Clear</a>{% endif %}
+</form>
+{% if staff|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Station</th><th>Start date</th><th>Account</th><th>Status</th><th class="actions-head">Actions</th></tr></thead>
   <tbody>
@@ -35,9 +54,9 @@
   {% endfor %}
   </tbody>
 </table></div>
-<p class="muted small staff-count">Showing 1&ndash;{{ staff|length }} of {{ staff|length }} staff</p>
+<p class="muted small staff-count">Showing {{ staff|length }} of {{ total }} staff</p>
 {% else %}
-  <p class="empty">No staff accounts found.</p>
+  <p class="empty">{{ 'No staff match these filters.' if q or role or status or station else 'No staff accounts found.' }}</p>
 {% endif %}
 </div>
 {% endblock %}

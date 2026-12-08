@@ -431,7 +431,7 @@ function register(router) {
   // ---------------------------------------------------------------- attendance
   router.get('/attendance', 'attendance.index', signedIn, (req, res) => {
     syncMyOvertime(req);
-    return renderPage(req, res, 'attendance.html', data.attendanceMine());
+    return renderPage(req, res, 'attendance.html', data.attendanceMine(req.query));
   });
 
   router.post('/attendance/clock-in', 'attendance.clock_in', signedIn, (req, res) => {
@@ -695,15 +695,25 @@ function register(router) {
   });
 
   // ---------------------------------------------------------------- promos
-  router.get('/promos', 'promos.index', signedIn, (req, res) => renderPage(req, res, 'promos.html', data.promosPage()));
+  router.get('/promos', 'promos.index', signedIn, (req, res) => renderPage(req, res, 'promos.html', data.promosPage(req.query.q)));
 
   router.get('/admin/promos', 'admin_promos.index', adminOnly, (req, res) => {
     const locals = data.adminPromosPage();
-    locals.rows = locals.rows.map((row) => ({
-      ...row,
-      variant_count: Number(row.variant_count ?? row.products_linked) || 0,
-    }));
-    return renderPage(req, res, 'admin/promos.html', locals);
+    const view = req.query.view === 'deactivated' ? 'deactivated' : 'current';
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const statuses = ['Active', 'Upcoming', 'Ended'];
+    const status = view === 'current' && statuses.includes(req.query.status) ? req.query.status : '';
+    locals.rows = locals.rows
+      .map((row) => ({
+        ...row,
+        variant_count: Number(row.variant_count ?? row.products_linked) || 0,
+      }))
+      .filter((row) => (view === 'deactivated' ? row.status === 'Deactivated' : row.status !== 'Deactivated'))
+      .filter((row) => (!needle || [row.discount_name, row.discount_id, row.discount_percentage, row.status]
+        .some((value) => String(value ?? '').toLowerCase().includes(needle))))
+      .filter((row) => !status || row.status === status);
+    return renderPage(req, res, 'admin/promos.html', { ...locals, view, q, status, statuses });
   });
 
   router.get('/admin/promos/new', 'admin_promos.new', adminOnly, (req, res) => renderPage(req, res, 'admin/promo_form.html', data.promoFormPage(null)));
@@ -812,14 +822,24 @@ function register(router) {
     return res.redirect(backTo(req, '/admin/promos/'));
   });
 
-  router.post('/admin/promos/:discount_id(\\d+)/delete', 'admin_promos.delete_unused', adminOnly, (req, res) => {
+  router.post('/admin/promos/:discount_id(\\d+)/deactivate', 'admin_promos.deactivate', adminOnly, (req, res) => {
     const id = Number(req.params.discount_id);
-    const before = data.state.discounts.length;
-    data.state.discounts = data.state.discounts.filter((row) => row.discount_id !== id);
-    delete data.fixtures.promos[String(id)];
-    flash(req, before === data.state.discounts.length ? 'error' : 'success',
-      before === data.state.discounts.length ? 'That promo is not in the demo data.' : 'Promo deleted.');
-    return res.redirect('/admin/promos/');
+    const discount = data.state.discounts.find((row) => row.discount_id === id);
+    if (!discount) {
+      flash(req, 'error', 'That promo is not in the demo data.');
+      return res.redirect('/admin/promos/');
+    }
+    discount.status = 'Deactivated';
+    discount.products_linked = '0';
+    discount.variant_count = 0;
+    const record = data.fixtures.promos[String(id)];
+    if (record) {
+      record.promo.status = 'Deactivated';
+      record.linked = [];
+      record.linkedNames = [];
+    }
+    flash(req, 'success', 'Promo deactivated.');
+    return res.redirect('/admin/promos/?view=deactivated');
   });
 
   // ---------------------------------------------------------------- refunds
@@ -1023,8 +1043,19 @@ function register(router) {
     return res.redirect(backTo(req, '/admin/products/'));
   });
 
+  router.post('/admin/products/:product_id(\\d+)/active-group', 'admin_products.set_group_active', adminOnly, (req, res) => {
+    const product = data.state.products.find((row) => row.product_id === Number(req.params.product_id));
+    if (!product) return missing(req, res, 'That product is not in the demo data.', '/admin/products/');
+    const active = String(req.body.active) === '1';
+    for (const row of data.state.products) {
+      if (row.product_name === product.product_name && row.category_id === product.category_id) row.is_active = active;
+    }
+    flash(req, 'success', active ? 'Product group reactivated.' : 'Product group deactivated.');
+    return res.redirect(backTo(req, '/admin/products/'));
+  });
+
   // ---------------------------------------------------------------- admin: categories
-  router.get('/admin/products/categories', 'admin_products.categories', adminOnly, (req, res) => renderPage(req, res, 'admin/categories.html', data.categoriesPage()));
+  router.get('/admin/products/categories', 'admin_products.categories', adminOnly, (req, res) => renderPage(req, res, 'admin/categories.html', data.categoriesPage(req.query)));
 
   router.post('/admin/products/categories', 'admin_products.categories', adminOnly, (req, res) => {
     const name = String(req.body.category_name || '').trim();
@@ -1059,20 +1090,34 @@ function register(router) {
 
   router.post('/admin/products/categories/:category_id(\\d+)/delete', 'admin_products.delete_category', adminOnly, (req, res) => {
     const id = Number(req.params.category_id);
-    if (data.state.products.some((row) => row.category_id === id)) {
-      flash(req, 'error', 'A category that still holds products cannot be deleted.');
+    const category = data.categories.find((row) => row.category_id === id);
+    if (!category) {
+      flash(req, 'error', 'That category is not in the demo data.');
       return res.redirect('/admin/products/categories');
     }
-    const before = data.categories.length;
-    data.categories = data.categories.filter((row) => row.category_id !== id);
-    data.fixtures.categories = data.fixtures.categories.filter((row) => row.category_id !== id);
-    flash(req, before === data.categories.length ? 'error' : 'success',
-      before === data.categories.length ? 'That category is not in the demo data.' : 'Category deleted.');
+    category.is_active = false;
+    for (const row of data.state.products) {
+      if (row.category_id === id) row.is_active = false;
+    }
+    flash(req, 'success', 'Category deactivated. Its products left the shop.');
+    return res.redirect('/admin/products/categories');
+  });
+
+  router.post('/admin/products/categories/:category_id(\\d+)/active', 'admin_products.set_category_active', adminOnly, (req, res) => {
+    const category = data.categories.find((row) => row.category_id === Number(req.params.category_id));
+    if (!category) return missing(req, res, 'That category is not in the demo data.', '/admin/products/categories');
+    category.is_active = String(req.body.active) === '1';
+    for (const row of data.state.products) {
+      if (row.category_id === category.category_id) row.is_active = category.is_active;
+    }
+    flash(req, 'success', category.is_active
+      ? 'Category restored. Its products return to the shop.'
+      : 'Category deactivated. Its products left the shop.');
     return res.redirect('/admin/products/categories');
   });
 
   // ---------------------------------------------------------------- admin: staff
-  router.get('/admin/staff', 'admin_staff.index', adminOnly, (req, res) => renderPage(req, res, 'admin/staff.html', data.staffPage()));
+  router.get('/admin/staff', 'admin_staff.index', adminOnly, (req, res) => renderPage(req, res, 'admin/staff.html', data.staffPage(req.query)));
 
   router.get('/admin/staff/new', 'admin_staff.new', adminOnly, (req, res) => renderPage(req, res, 'admin/staff_form.html', data.staffFormPage(null)));
 

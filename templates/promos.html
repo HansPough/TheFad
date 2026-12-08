@@ -2,6 +2,11 @@
 {% block title %}Promos{% endblock %}
 {% block content %}
 <h1>Promos running now</h1>
+<form class="toolbar" method="get">
+  <input type="search" name="q" placeholder="Search promo name or discount" value="{{ q }}">
+  <button class="btn btn-quiet" type="submit">Search</button>
+  {% if q %}<a class="btn btn-quiet" href="{{ url_for('promos.index') }}">Clear</a>{% endif %}
+</form>
 {% if rows|length %}
 <div class="table-wrap"><table class="table">
   <thead><tr><th>Promo</th><th class="num">Discount</th><th>Ends</th><th>Applies to</th></tr></thead>
@@ -11,6 +16,6 @@
   {% endfor %}</tbody>
 </table></div>
 {% else %}
-  <p class="empty">No promos are running today.</p>
+  <p class="empty">{{ 'No running promos match this search.' if q else 'No promos are running today.' }}</p>
 {% endif %}
 {% endblock %}

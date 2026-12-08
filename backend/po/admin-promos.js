@@ -11,6 +11,14 @@ import { toInt, ValidationError } from '../../utils.js';
 import { roleRequired } from '../shared/auth.js';
 
 const DATE_TEXT = /^\d{4}-\d{2}-\d{2}$/;
+const PROMO_STATUSES = ['Active', 'Upcoming', 'Ended'];
+
+/** True when the promo row contains the text typed in the search box. */
+function matchesSearch(row, needle) {
+  if (!needle) return true;
+  return [row.discount_name, row.discount_id, row.discount_percentage, row.status]
+    .some((value) => String(value ?? '').toLowerCase().includes(needle));
+}
 
 /** A calendar date as YYYY-MM-DD text, ready for a PostgreSQL date parameter. */
 function readDate(value, label) {
@@ -148,18 +156,27 @@ function enteredPromo(body) {
 }
 
 export default function register(router) {
-  // DB: sp_expire_promos(), fn_list_discounts(), fn_discount_product_names(discount_id)
+  // DB: sp_expire_promos(), fn_list_discounts(), fn_list_deactivated_discounts()
   router.get('/admin/promos', 'admin_promos.index', roleRequired('AD'), async (req, res) => {
+    const view = req.query.view === 'deactivated' ? 'deactivated' : 'current';
+    const q = String(req.query.q || '').trim();
+    const needle = q.toLowerCase();
+    const status = view === 'current' && PROMO_STATUSES.includes(req.query.status) ? req.query.status : '';
     let rows = [];
     try {
-      await db.callProcedure('sp_expire_promos', null);
-      rows = (await db.callFunction('fn_list_discounts')).map((row) => ({
-        ...row, variant_count: Number(row.products_linked) || 0,
-      }));
+      if (view === 'deactivated') {
+        rows = await db.callFunction('fn_list_deactivated_discounts');
+      } else {
+        await db.callProcedure('sp_expire_promos', null);
+        rows = await db.callFunction('fn_list_discounts');
+      }
+      rows = rows
+        .map((row) => ({ ...row, variant_count: Number(row.products_linked) || 0 }))
+        .filter((row) => matchesSearch(row, needle) && (!status || row.status === status));
     } catch (error) {
       flash(req, 'error', error.message);
     }
-    return renderPage(req, res, 'admin/promos.html', { rows });
+    return renderPage(req, res, 'admin/promos.html', { rows, view, q, status, statuses: PROMO_STATUSES });
   });
 
   // DB: fn_list_products(null, null, false) for the product picker
@@ -203,23 +220,30 @@ export default function register(router) {
     }
   });
 
-  // DB: fn_get_discount(discount_id), fn_discount_products(discount_id)
+  // DB: fn_get_discount(discount_id), fn_get_deactivated_discount(discount_id), fn_discount_products(discount_id)
   router.get('/admin/promos/:discount_id(\\d+)/view', 'admin_promos.view', roleRequired('AD'), async (req, res) => {
     const discountId = Number(req.params.discount_id);
     let promo;
     let linked = [];
+    let deactivated = false;
     try {
       await db.callProcedure('sp_expire_promos', null);
       promo = await db.callFunctionOne('fn_get_discount', discountId);
+      if (!promo) {
+        promo = await db.callFunctionOne('fn_get_deactivated_discount', discountId);
+        deactivated = Boolean(promo);
+      }
       if (!promo) return missingPromo(req, res);
-      const rows = await db.callFunction('fn_list_products', null, null, true);
-      const onPromo = await db.callFunction('fn_discount_products', discountId);
-      linked = linkedFamilies(rows, new Set(onPromo.map((row) => row.product_id)));
+      if (!deactivated) {
+        const rows = await db.callFunction('fn_list_products', null, null, true);
+        const onPromo = await db.callFunction('fn_discount_products', discountId);
+        linked = linkedFamilies(rows, new Set(onPromo.map((row) => row.product_id)));
+      }
     } catch (error) {
       flash(req, 'error', error.message);
       return res.redirect(urlFor('admin_promos.index'));
     }
-    return renderPage(req, res, 'admin/promo_detail.html', { promo, linked });
+    return renderPage(req, res, 'admin/promo_detail.html', { promo, linked, deactivated });
   });
 
   // DB: sp_update_discount(...) with the end date set to now
@@ -269,14 +293,15 @@ export default function register(router) {
     return res.redirect(backTo(req));
   });
 
-  // DB: sp_delete_unused_discount(discount_id)
-  router.post('/admin/promos/:discount_id(\\d+)/delete', 'admin_promos.delete_unused', roleRequired('AD'), async (req, res) => {
+  // DB: sp_delete_unused_discount(discount_id) — the routine soft-deactivates the promo
+  router.post('/admin/promos/:discount_id(\\d+)/deactivate', 'admin_promos.deactivate', roleRequired('AD'), async (req, res) => {
     try {
       await db.callProcedure('sp_delete_unused_discount', Number(req.params.discount_id));
-      flash(req, 'success', 'Promo deleted.');
+      flash(req, 'success', 'Promo deactivated.');
     } catch (error) {
       flash(req, 'error', error.message);
+      return res.redirect(urlFor('admin_promos.index'));
     }
-    return res.redirect(urlFor('admin_promos.index'));
+    return res.redirect(urlFor('admin_promos.index', { view: 'deactivated' }));
   });
 }

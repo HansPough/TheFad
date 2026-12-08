@@ -42,7 +42,17 @@
       <td class="num">{{ c.stock }}{% if c.status == 'out' %} <span class="badge warn">Out</span>{% elif c.status == 'low' %} <span class="badge warn">Low</span>{% endif %}</td>
       <td>{% if c.promo %}<span class="badge promo">{{ c.promo.discount_percentage }}% off</span>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td>{% if off == c.rows|length %}<span class="badge">Inactive</span>{% else %}<span class="badge ok">Active</span>{% if off %} <span class="badge">{{ off }} inactive</span>{% endif %}{% endif %}</td>
-      <td class="actions"><a class="btn btn-sm btn-quiet" href="{{ url_for('admin_products.edit', {product_id: c.first_id}) }}">Edit</a></td>
+      <td class="actions">
+        <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_products.edit', {product_id: c.first_id}) }}">Edit</a>
+        {% set group_active = off < (c.rows|length) %}
+        <button class="btn btn-sm {{ 'btn-danger' if group_active else 'btn-quiet' }}" type="button"
+                data-confirm data-action="{{ url_for('admin_products.set_group_active', {product_id: c.first_id}) }}"
+                data-title="{{ 'Deactivate product group' if group_active else 'Reactivate product group' }}"
+                data-confirm-label="{{ 'Deactivate' if group_active else 'Reactivate' }}"
+                data-danger="{{ '1' if group_active else '0' }}"
+                data-fields='{{ {"active": "0" if group_active else "1"}|tojson }}'
+                data-message="{{ ('Deactivate all ' ~ (c.rows|length) ~ ' color/size item(s) of ' ~ c.name ~ '? They leave the shop.') if group_active else ('Reactivate all ' ~ (c.rows|length) ~ ' color/size item(s) of ' ~ c.name ~ '? They return to the shop.') }}">{{ 'Deactivate group' if group_active else 'Reactivate group' }}</button>
+      </td>
     </tr>
   {% endfor %}
   </tbody>
