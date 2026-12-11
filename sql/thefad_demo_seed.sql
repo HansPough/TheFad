@@ -36,11 +36,11 @@ DECLARE
 BEGIN
     CALL thefad.sp_save_shift_setting('09:00', '17:00', 15, '1,2,3,4,5,6');
 
-    CALL thefad.sp_create_staff('admin',    'Admin@12345',   'Maria', 'Santos',    'AD', 'admin@thefad.example', NULL,            CURRENT_DATE - 300, x);
-    CALL thefad.sp_create_staff('cashier1', 'Cashier@12345', 'Juan',  'Dela Cruz', 'CA', 'juan@thefad.example',  'Counter 1',     CURRENT_DATE - 200, x);
-    CALL thefad.sp_create_staff('cashier2', 'Cashier@12345', 'Ana',   'Reyes',     'CA', 'ana@thefad.example',   'Counter 2',     CURRENT_DATE - 150, x);
-    CALL thefad.sp_create_staff('cashier3', 'Cashier@12345', 'Paolo', 'Lim',       'CA', 'paolo@thefad.example', 'Online Orders', CURRENT_DATE - 90,  x);
-    CALL thefad.sp_create_staff('former',   'Cashier@12345', 'Carlo', 'Mendoza',   'CA', 'carlo@thefad.example', 'Counter 1',     CURRENT_DATE - 400, x);
+    CALL thefad.sp_create_staff('admin',    'Admin@12345',   'Maria', NULL, 'Santos', 'AD', 'admin@thefad.example', NULL,            CURRENT_DATE - 300, x);
+    CALL thefad.sp_create_staff('cashier1', 'Cashier@12345', 'Juan',  NULL, 'Dela Cruz', 'CA', 'juan@thefad.example',  'Counter 1',     CURRENT_DATE - 200, x);
+    CALL thefad.sp_create_staff('cashier2', 'Cashier@12345', 'Ana',   NULL, 'Reyes',     'CA', 'ana@thefad.example',   'Counter 2',     CURRENT_DATE - 150, x);
+    CALL thefad.sp_create_staff('cashier3', 'Cashier@12345', 'Paolo', NULL, 'Lim',       'CA', 'paolo@thefad.example', 'Online Orders', CURRENT_DATE - 90,  x);
+    CALL thefad.sp_create_staff('former',   'Cashier@12345', 'Carlo', NULL, 'Mendoza',   'CA', 'carlo@thefad.example', 'Counter 1',     CURRENT_DATE - 400, x);
     CALL thefad.sp_set_staff_active(x, FALSE);
 
     SELECT user_id INTO v_admin FROM thefad.users WHERE username = 'admin';

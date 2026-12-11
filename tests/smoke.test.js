@@ -10,7 +10,8 @@ const ADMIN_USER = process.env.TEST_ADMIN_USER || 'admin';
 const ADMIN_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'Admin@12345';
 
 const { createApp } = await import('../app.js');
-const { initDb, closeDb } = await import('../db.js');
+const db = await import('../db.js');
+const { initDb, closeDb } = db;
 
 initDb();
 const app = createApp();
@@ -85,6 +86,24 @@ test('the point-of-sale screen renders', async () => {
   const response = await get('/pos/');
   assert.equal(response.status, 200);
   assert.match(await response.text(), /Point of sale/);
+});
+
+test('a deactivated promo can be reactivated', async () => {
+  // An ended promo with no products, so this is independent of today's dates and the seeded data.
+  const created = await db.callProcedure(
+    'sp_create_discount', 'Smoke test promo', 10, '2020-01-01', '2020-01-02', 'NONE', null, null, null,
+  );
+  const id = created.p_discount_id;
+  try {
+    await db.callProcedure('sp_delete_unused_discount', id);
+    const token = await csrfFrom('/admin/promos/?view=deactivated');
+    const response = await post(`/admin/promos/${id}/restore`, { _csrf: token });
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get('location'), '/admin/promos/');
+    assert.match(await (await get('/admin/promos/')).text(), /Smoke test promo/);
+  } finally {
+    await db.withClient((client) => client.query('DELETE FROM thefad.discount WHERE discount_id = $1', [id]));
+  }
 });
 
 test('a POST without the CSRF token is rejected', async () => {

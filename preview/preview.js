@@ -842,6 +842,21 @@ function register(router) {
     return res.redirect('/admin/promos/?view=deactivated');
   });
 
+  router.post('/admin/promos/:discount_id(\\d+)/restore', 'admin_promos.restore', adminOnly, (req, res) => {
+    const id = Number(req.params.discount_id);
+    const discount = data.state.discounts.find((row) => row.discount_id === id);
+    if (!discount || discount.status !== 'Deactivated') {
+      flash(req, 'error', 'That promo is not in the deactivated list.');
+      return res.redirect('/admin/promos/?view=deactivated');
+    }
+    const status = promoStatus(discount.start_date, discount.end_date);
+    discount.status = status;
+    const record = data.fixtures.promos[String(id)];
+    if (record) record.promo.status = status;
+    flash(req, 'success', 'Promo reactivated.');
+    return res.redirect('/admin/promos/');
+  });
+
   // ---------------------------------------------------------------- refunds
   router.get('/admin/refunds', 'refunds.index', adminOnly, (req, res) => renderPage(req, res, 'admin/refunds.html', data.refundsPage(req.query)));
 

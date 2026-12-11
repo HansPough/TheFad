@@ -2,8 +2,16 @@
 {% block title %}{{ promo.discount_name }} · Promo{% endblock %}
 {% block content %}
 <div class="head"><div><span class="eyebrow">Promotion</span><h1>{{ promo.discount_name }}</h1></div><div>
-{% if deactivated %}<a class="btn btn-quiet" href="{{ url_for('admin_promos.index', {view: 'deactivated'}) }}">Back</a>{% else %}<a class="btn btn-quiet" href="{{ url_for('admin_promos.index') }}">Back</a>{% endif %}
-{% if not deactivated %}<a class="btn" href="{{ url_for('admin_promos.edit', {discount_id: promo.discount_id}) }}">Edit</a>{% endif %}
+{% if deactivated %}
+<a class="btn btn-quiet" href="{{ url_for('admin_promos.index', {view: 'deactivated'}) }}">Back</a>
+<button class="btn" type="button"
+        data-confirm data-action="{{ url_for('admin_promos.restore', {discount_id: promo.discount_id}) }}"
+        data-title="Reactivate promo" data-confirm-label="Reactivate"
+        data-message="Reactivate &quot;{{ promo.discount_name }}&quot;? You can extend its dates or apply it to products again.">Reactivate</button>
+{% else %}
+<a class="btn btn-quiet" href="{{ url_for('admin_promos.index') }}">Back</a>
+<a class="btn" href="{{ url_for('admin_promos.edit', {discount_id: promo.discount_id}) }}">Edit</a>
+{% endif %}
 </div></div>
 <div class="promo-detail">
 <section class="panel"><div class="panel-heading"><h2>Campaign overview</h2><span class="badge {{ 'ok' if promo.status == 'Active' else ('warn' if promo.status == 'Upcoming' else '') }}">{{ promo.status }}</span></div>
