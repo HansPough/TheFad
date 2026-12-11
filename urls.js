@@ -74,6 +74,7 @@ const ROUTES = {
   'admin_promos.apply': '/admin/promos/:discount_id/apply',
   'admin_promos.unlink': '/admin/promos/unlink/:product_id',
   'admin_promos.deactivate': '/admin/promos/:discount_id/deactivate',
+  'admin_promos.restore': '/admin/promos/:discount_id/restore',
 
   'refunds.index': '/admin/refunds/',
   'refunds.find': '/admin/refunds/find',

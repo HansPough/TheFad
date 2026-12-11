@@ -190,11 +190,36 @@ CREATE OR REPLACE PROCEDURE thefad.sp_delete_unused_discount(
     LANGUAGE plpgsql
     SET search_path TO 'thefad', 'public', 'pg_temp'
     AS $$
+DECLARE v_d discount%ROWTYPE;
 BEGIN
-    PERFORM 1 FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
+    SELECT * INTO v_d FROM discount WHERE discount_id=p_discount_id FOR UPDATE;
     IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
+    IF CURRENT_DATE BETWEEN v_d.start_date AND v_d.end_date
+       AND EXISTS (SELECT 1 FROM product WHERE discount_id=p_discount_id) THEN
+        RAISE EXCEPTION 'End this active promo or unlink its products before deactivating.';
+    END IF;
     UPDATE product SET discount_id=NULL,current_price=base_price WHERE discount_id=p_discount_id;
     UPDATE discount SET is_archived=TRUE WHERE discount_id=p_discount_id;
+END;
+$$;
+
+-- ---------------------------------------------------------------------
+-- sp_restore_discount   [supporting]
+-- Reactivates a deactivated promo (sets is_archived = false) so it returns
+-- to the main Promos list and can be extended or re-applied.
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE PROCEDURE thefad.sp_restore_discount(
+    IN p_discount_id integer
+)
+    LANGUAGE plpgsql
+    SET search_path TO 'thefad', 'public', 'pg_temp'
+    AS $$
+DECLARE v_archived BOOLEAN;
+BEGIN
+    SELECT is_archived INTO v_archived FROM thefad.discount WHERE discount_id=p_discount_id FOR UPDATE;
+    IF NOT FOUND THEN RAISE EXCEPTION 'Promo not found.'; END IF;
+    IF NOT v_archived THEN RAISE EXCEPTION 'This promo is already active in the main list.'; END IF;
+    UPDATE thefad.discount SET is_archived=FALSE WHERE discount_id=p_discount_id;
 END;
 $$;
 

@@ -304,4 +304,17 @@ export default function register(router) {
     }
     return res.redirect(urlFor('admin_promos.index', { view: 'deactivated' }));
   });
+
+  // DB: sp_restore_discount(discount_id) — restores an archived promo to the main list
+  router.post('/admin/promos/:discount_id(\\d+)/restore', 'admin_promos.restore', roleRequired('AD'), async (req, res) => {
+    const discountId = Number(req.params.discount_id);
+    try {
+      await db.callProcedure('sp_restore_discount', discountId);
+      flash(req, 'success', 'Promo reactivated.');
+    } catch (error) {
+      flash(req, 'error', error.message);
+      return res.redirect(urlFor('admin_promos.index', { view: 'deactivated' }));
+    }
+    return res.redirect(urlFor('admin_promos.index'));
+  });
 }

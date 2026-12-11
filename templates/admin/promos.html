@@ -38,6 +38,10 @@
       <td class="actions">
         {% if view == 'deactivated' %}
           <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.view', {discount_id: r.discount_id}) }}">View</a>
+          <button class="btn btn-sm btn-quiet" type="button"
+                  data-confirm data-action="{{ url_for('admin_promos.restore', {discount_id: r.discount_id}) }}"
+                  data-title="Reactivate promo" data-confirm-label="Reactivate"
+                  data-message="Reactivate &quot;{{ r.discount_name }}&quot;? You can extend its dates or apply it to products again.">Reactivate</button>
         {% else %}
           <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.view', {discount_id: r.discount_id}) }}">View</a>
           {% if r.status == 'Active' %}
@@ -48,10 +52,12 @@
           {% elif r.status == 'Ended' %}
           <a class="btn btn-sm btn-quiet" href="{{ url_for('admin_promos.edit', {discount_id: r.discount_id}) }}">Extend</a>
           {% endif %}
+          {% if r.status != 'Active' or r.variant_count == 0 %}
           <button class="btn btn-sm btn-danger" type="button"
                   data-confirm data-action="{{ url_for('admin_promos.deactivate', {discount_id: r.discount_id}) }}"
                   data-title="Deactivate promo" data-confirm-label="Deactivate" data-danger="1"
                   data-message="Deactivate &quot;{{ r.discount_name }}&quot;? Its products will be unlinked and prices restored.">Deactivate</button>
+          {% endif %}
         {% endif %}
       </td>
     </tr>{% endfor %}

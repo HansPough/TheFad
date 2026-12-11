@@ -1,5 +1,24 @@
 /* Shared staff controls. Forms and links keep their native behavior. */
 (() => {
+  // Keep scroll position after same-page POST actions (Deactivate, Reactivate, Restore, Save, etc.).
+  const staffScroll = sessionStorage.getItem('staff-scroll');
+  sessionStorage.removeItem('staff-scroll');
+  if (staffScroll) {
+    try {
+      const saved = JSON.parse(staffScroll);
+      if (saved.path === location.pathname && Number.isFinite(saved.y)) {
+        requestAnimationFrame(() => window.scrollTo(0, saved.y));
+      }
+    } catch (_) {}
+  }
+  document.addEventListener('submit', (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
+    if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post') return;
+    if (location.pathname === '/pos/' || form.action.includes('/logout')) return;
+    sessionStorage.setItem('staff-scroll', JSON.stringify({ path: location.pathname, y: window.scrollY }));
+  });
+
   // Restore position only after a cart mutation, never after checkout or filtering.
   if (location.pathname === '/pos/') {
     const saved = sessionStorage.getItem('pos-scroll');
