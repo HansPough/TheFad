@@ -100,8 +100,9 @@ BEGIN
         IF COALESCE(length(trim(p_name)),0)=0 OR p_percent IS NULL OR p_percent NOT BETWEEN 1 AND 99
            OR p_start IS NULL OR p_end IS NULL OR p_end < p_start THEN RAISE EXCEPTION 'Enter a name, 1–99 percent, and a valid date range.'; END IF;
         UPDATE discount SET discount_name=trim(p_name),discount_percentage=p_percent,start_date=p_start,end_date=p_end WHERE discount_id=p_discount_id;
-        UPDATE product SET current_price=CASE WHEN p_end < CURRENT_DATE THEN base_price
-                                              ELSE GREATEST(0.01, round(base_price*(1-p_percent/100.0),2)) END
+        UPDATE product SET current_price=CASE WHEN CURRENT_DATE BETWEEN p_start AND p_end
+                                              THEN GREATEST(0.01, round(base_price*(1-p_percent/100.0),2))
+                                              ELSE base_price END
          WHERE discount_id=p_discount_id;
     END IF;
     GET DIAGNOSTICS p_updated=ROW_COUNT;
